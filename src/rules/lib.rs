@@ -7,6 +7,7 @@ pub enum Mark {
 }
 
 impl Mark {
+    #[must_use]
     pub fn other(self) -> Mark {
         match self {
             Mark::X => Mark::O,
@@ -36,14 +37,16 @@ const LINES: [[usize; 3]; 8] = [
 ];
 
 /// X always moves first, so the side to move follows from the mark count.
+#[must_use]
 pub fn to_move(board: &Board) -> Mark {
-    if board.iter().flatten().count() % 2 == 0 {
+    if board.iter().flatten().count().is_multiple_of(2) {
         Mark::X
     } else {
         Mark::O
     }
 }
 
+#[must_use]
 pub fn outcome(board: &Board) -> Option<Outcome> {
     for line in LINES {
         if let [Some(a), Some(b), Some(c)] = line.map(|i| board[i])
@@ -57,6 +60,7 @@ pub fn outcome(board: &Board) -> Option<Outcome> {
 }
 
 /// The strongest move for the side to move, preferring faster wins and slower losses.
+#[must_use]
 pub fn best_move(board: &Board) -> Option<usize> {
     if outcome(board).is_some() {
         return None;
@@ -89,78 +93,4 @@ fn negamax(board: &mut Board, turn: Mark, depth: i32) -> i32 {
         }
     }
     best
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn parse(s: &str) -> Board {
-        let mut board = [None; 9];
-        for (cell, c) in board
-            .iter_mut()
-            .zip(s.chars().filter(|c| !c.is_whitespace()))
-        {
-            *cell = match c {
-                'X' => Some(Mark::X),
-                'O' => Some(Mark::O),
-                _ => None,
-            };
-        }
-        board
-    }
-
-    #[test]
-    fn detects_wins_and_draws() {
-        assert_eq!(
-            outcome(&parse("XXX OO. ...")),
-            Some(Outcome::Win(Mark::X, [0, 1, 2]))
-        );
-        assert_eq!(
-            outcome(&parse("XO. XO. .O.")),
-            Some(Outcome::Win(Mark::O, [1, 4, 7]))
-        );
-        assert_eq!(outcome(&parse("XOX XOO OXX")), Some(Outcome::Draw));
-        assert_eq!(outcome(&parse("XO. ... ...")), None);
-    }
-
-    #[test]
-    fn takes_a_win_over_a_block() {
-        // O to move: O wins at 5; X threatens 2.
-        assert_eq!(best_move(&parse("XX. OO. X..")), Some(5));
-    }
-
-    #[test]
-    fn blocks_a_threat() {
-        assert_eq!(best_move(&parse("XX. .O. ...")), Some(2));
-    }
-
-    /// Against every possible sequence of X moves, the O opponent never loses.
-    #[test]
-    fn opponent_never_loses() {
-        fn explore(board: &mut Board) {
-            match outcome(board) {
-                Some(Outcome::Win(winner, _)) => {
-                    assert_eq!(winner, Mark::O, "X beat the opponent: {board:?}")
-                }
-                Some(Outcome::Draw) => {}
-                None if to_move(board) == Mark::O => {
-                    let i = best_move(board).unwrap();
-                    board[i] = Some(Mark::O);
-                    explore(board);
-                    board[i] = None;
-                }
-                None => {
-                    for i in 0..9 {
-                        if board[i].is_none() {
-                            board[i] = Some(Mark::X);
-                            explore(board);
-                            board[i] = None;
-                        }
-                    }
-                }
-            }
-        }
-        explore(&mut [None; 9]);
-    }
 }

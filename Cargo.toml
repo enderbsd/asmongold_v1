@@ -1,14 +1,18 @@
-[package]
-name = "tictactoe"
-version = "0.1.0"
+[workspace]
+resolver = "3"
+members = [
+    "src/game",
+    "src/rules",
+    "tests/rules",
+    "tools/jamzip",
+    "tools/serve",
+]
+
+[workspace.package]
 edition = "2024"
+rust-version = "1.100"
 
-[dependencies]
+[workspace.dependencies]
 macroquad = "0.4.16"
-
-[profile.release]
-opt-level = "s"
-lto = true
-codegen-units = 1
-panic = "abort"
-strip = true
+sha2 = "0.11"
+zip = { version = "9.10", default-features = false, features = ["deflate-flate2-zlib-rs"] }

@@ -14,14 +14,12 @@ jobs:
         with:
           fetch-depth: 0 # git describe names the itch.io version
       - uses: cachix/install-nix-action@v32
+      # Bazel's action outputs only: its toolchain downloads (LLVM alone unpacks to ~5 GB) are cheaper to fetch.
       - uses: actions/cache@v6
         with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target
-          key: cargo-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml', 'flake.lock') }}
-          restore-keys: cargo-
+          path: ~/.cache/asmongold-bazel/disk
+          key: bazel-disk-${{ github.sha }}
+          restore-keys: bazel-disk-
       - run: make ci
       - uses: actions/upload-artifact@v7
         with:

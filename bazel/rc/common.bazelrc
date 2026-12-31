@@ -1,0 +1,16 @@
+common --experimental_disk_cache_gc_max_size=20G
+
+build --incompatible_strict_action_env
+
+common --enable_platform_specific_config
+
+common --symlink_prefix=/
+common --experimental_convenience_symlinks=ignore
+
+build --compilation_mode=opt
+
+build --announce_rc
+build --show_result=0
+
+build --genrule_strategy=processwrapper-sandbox
+build --spawn_strategy=processwrapper-sandbox

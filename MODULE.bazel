@@ -1,0 +1,130 @@
+module(
+    name = "asmongold",
+    version = "0.1.0",
+)
+
+bazel_dep(name = "rules_cc", version = "0.2.26")
+bazel_dep(name = "platforms", version = "1.1.0")
+bazel_dep(name = "toolchains_llvm", version = "1.12.0")
+
+# Drop git_override once 1.12.0 is in BCR.
+git_override(
+    module_name = "toolchains_llvm",
+    commit = "6ceed3a1e8d4718a00a34108c5aa543cc56aabbd",
+    remote = "https://github.com/bazel-contrib/toolchains_llvm",
+)
+
+llvm = use_extension("@toolchains_llvm//toolchain/extensions:llvm.bzl", "llvm")
+
+# The Linux C toolchain: build scripts, proc macros, the tools and the native game link with it. toolchains_llvm
+# 1.12.0 lacks checksums for LLVM 23.1.4.
+llvm.toolchain(
+    # The Chromium sysroot has the Debian libstdc++ layout.
+    cxx_include_layout = {"linux-x86_64": "debian"},
+    llvm_version = "23.1.4",
+    sha256 = {"linux-x86_64": "25d814fda50d5fb0084b42be09605d8b1595d49d5e2e03a3345d7e112ff6f9f3"},
+    strip_prefix = {"linux-x86_64": "LLVM-23.1.4-Linux-X64"},
+    urls = {"linux-x86_64": ["https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.4/LLVM-23.1.4-Linux-X64.tar.xz"]},
+)
+
+# Its own glibc and headers, so the build needs nothing from the host: NixOS has no /usr/include, and CI runs on Ubuntu.
+llvm.sysroot(
+    name = "llvm_toolchain",
+    label = "@org_chromium_sysroot_linux_x64//sysroot",
+    targets = ["linux-x86_64"],
+)
+use_repo(llvm, "llvm_toolchain")
+
+register_toolchains("@llvm_toolchain//:all")
+
+sysroot = use_repo_rule("@toolchains_llvm//toolchain:sysroot.bzl", "sysroot")
+
+sysroot(
+    name = "org_chromium_sysroot_linux_x64",
+    sha256 = "84656a6df544ecef62169cfe3ab6e41bb4346a62d3ba2a045dc5a0a2ecea94a3",
+    urls = ["https://commondatastorage.googleapis.com/chrome-linux-sysroot/toolchain/2202c161310ffde63729f29d27fe7bb24a0bc540/debian_stretch_amd64_sysroot.tar.xz"],
+)
+
+bazel_dep(name = "rules_rust", version = "0.74.0")
+
+# rules_rust declares no x86_64-pc-windows-gnullvm platform for crate_universe to select on.
+single_version_override(
+    module_name = "rules_rust",
+    patch_strip = 1,
+    patches = ["//bazel:rules_rust-gnullvm.patch"],
+    version = "0.74.0",
+)
+
+# rules_rust 0.74.0 lacks checksums for Rust 1.100.0 (from static.rust-lang.org/dist/<archive>.sha256).
+RUST_VERSION = "1.100.0"
+
+RUST_SHA256S = {
+    "cargo-1.100.0-x86_64-unknown-linux-gnu.tar.xz": "7e29ce07d7c6e92d1826870575ba27d57fff6cb3e754aa57d99099cb88fab35d",
+    "clippy-1.100.0-x86_64-unknown-linux-gnu.tar.xz": "0d18df3bff6c852ef8243727fed075ecb33dbf93b8ab8c138c2f45e3f270102a",
+    "llvm-tools-1.100.0-x86_64-unknown-linux-gnu.tar.xz": "2c84cada1aef73339b1a2d101a35cd78d71072c8f6a3921bf1abb852c3f42ad3",
+    "rust-analyzer-1.100.0-x86_64-unknown-linux-gnu.tar.xz": "eecc8bc9a73c8b543c3cbf634200cc96887dc466acac56d61861b17d8b1a5674",
+    "rust-std-1.100.0-wasm32-unknown-unknown.tar.xz": "19b7954d650fc0d22767eceb76b8e03d07ce0d6a9f4234f33c32a17ee8d6d7b9",
+    "rust-std-1.100.0-x86_64-pc-windows-gnullvm.tar.xz": "5e63b95c73bd783864b4350792c27292d67aab8e3033bf49381d0e55ef4384cf",
+    "rust-std-1.100.0-x86_64-unknown-linux-gnu.tar.xz": "4591b6486594ded52ecd6135db95bf9355bbd3ca7a380888b141528bbcf9a5d4",
+    "rustc-1.100.0-x86_64-unknown-linux-gnu.tar.xz": "f1d0b1dec81dab6f523cd098507763487b0d4bd7fd2c87582f154128719be03b",
+    "rustfmt-1.100.0-x86_64-unknown-linux-gnu.tar.xz": "4c9389e4722b16499e5d47d89837ec84a4ef755f105ed2a84c038156064e01ab",
+}
+
+rust = use_extension("@rules_rust//rust:extensions.bzl", "rust")
+rust.toolchain(
+    edition = "2024",
+    # The game's other systems: the browser (//bazel:wasm32) and Windows (//bazel:windows_x86_64, linked by
+    # llvm-mingw).
+    extra_target_triples = [
+        "wasm32-unknown-unknown",
+        "x86_64-pc-windows-gnullvm",
+    ],
+    sha256s = RUST_SHA256S,
+    versions = [RUST_VERSION],
+)
+use_repo(rust, "rust_toolchains")
+
+register_toolchains("@rust_toolchains//:all")
+
+# Distinct name avoids colliding with rules_rust's default rust_host_tools repo.
+rust_host_tools = use_extension("@rules_rust//rust:extensions.bzl", "rust_host_tools")
+rust_host_tools.host_tools(
+    name = "rust_host_tools_asmongold",
+    sha256s = RUST_SHA256S,
+    version = RUST_VERSION,
+)
+use_repo(rust_host_tools, "rust_host_tools_asmongold")
+
+crate = use_extension("@rules_rust//crate_universe:extensions.bzl", "crate")
+crate.from_cargo(
+    name = "crates",
+    cargo_lockfile = "//:Cargo.lock",
+    host_tools = "@rust_host_tools_asmongold",
+    manifests = ["//:Cargo.toml"],
+    supported_platform_triples = [
+        "wasm32-unknown-unknown",
+        "x86_64-pc-windows-gnullvm",
+        "x86_64-unknown-linux-gnu",
+    ],
+)
+
+# macroquad's JS loader, which the browser build ships beside the wasm (//src/game:site).
+crate.annotation(
+    additive_build_file_content = 'exports_files(["js/mq_js_bundle.js"])',
+    crate = "macroquad",
+    extra_aliased_targets = {"mq_js_bundle": "js/mq_js_bundle.js"},
+)
+use_repo(crate, "crates")
+
+http_archive = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive")
+
+# The game's Windows C toolchain (bazel/llvm_mingw.BUILD).
+http_archive(
+    name = "llvm_mingw",
+    build_file = "//bazel:llvm_mingw.BUILD",
+    sha256 = "7f4e94c4c3a22644d55d161c15c3c0cb4aae2373a83af87e460bb8c0af7058be",
+    strip_prefix = "llvm-mingw-20261215-ucrt-ubuntu-22.04-x86_64",
+    urls = ["https://github.com/mstorsjo/llvm-mingw/releases/download/20261215/llvm-mingw-20261215-ucrt-ubuntu-22.04-x86_64.tar.xz"],
+)
+
+register_toolchains("@llvm_mingw//:toolchain")

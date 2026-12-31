@@ -1,0 +1,15 @@
+import %workspace%/bazel/rc/common.bazelrc
+import %workspace%/bazel/rc/rust.bazelrc
+import %workspace%/bazel/rc/test.bazelrc
+
+# The release ZIP (//src/game:release): fat LTO, one codegen unit, no runtime checks, no unwinding, no symbols.
+build:release --@rules_rust//rust/settings:lto=fat
+build:release --@rules_rust//rust/settings:extra_rustc_flag=-Ccodegen-units=1
+# Overrides rust.bazelrc dev flags (rustc keeps the last -C value).
+build:release --@rules_rust//rust/settings:extra_rustc_flag=-Coverflow-checks=off
+build:release --@rules_rust//rust/settings:extra_rustc_flag=-Cdebug-assertions=off
+build:release --@rules_rust//rust/settings:extra_rustc_flag=-Cpanic=abort
+build:release --@rules_rust//rust/settings:extra_rustc_flag=-Cstrip=symbols
+
+# Build scripts point the linker at import libraries in their crates (windows_x86_64_gnullvm): mingw's are .a.
+build --@rules_rust//cargo/settings:cargo_manifest_dir_filename_suffixes_to_retain=.lib,.so,.a

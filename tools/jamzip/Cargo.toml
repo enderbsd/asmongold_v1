@@ -1,0 +1,14 @@
+[package]
+name = "jamzip"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[[bin]]
+name = "jamzip"
+path = "main.rs"
+
+[dependencies]
+sha2.workspace = true
+zip.workspace = true

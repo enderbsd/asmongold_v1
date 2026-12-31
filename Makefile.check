@@ -1,0 +1,8 @@
+check: ## TARGET=//tests/rules:rules_test FILTER=name
+	$(pinned)
+	$(fmt)
+	$(call bazel,test,$(or $(TARGET),//...)$(if $(FILTER), --test_arg=$(FILTER)))
+
+ci: check zip ## everything CI runs
+
+.PHONY: check ci

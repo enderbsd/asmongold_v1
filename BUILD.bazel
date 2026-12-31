@@ -1,0 +1,7 @@
+exports_files([
+    "AGENTS.md",
+    "Cargo.lock",
+    "Cargo.toml",
+    "MODULE.bazel",
+    "clippy.toml",
+])

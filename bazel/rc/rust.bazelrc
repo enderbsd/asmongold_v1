@@ -1,0 +1,25 @@
+build --@rules_rust//rust/settings:extra_rustc_flag=-Dwarnings
+# Deny: nothing here needs unsafe.
+build --@rules_rust//rust/settings:extra_rustc_flag=-Dunsafe_code
+build --@rules_rust//rust/settings:extra_rustc_flag=-Wunused_crate_dependencies
+build --@rules_rust//rust/settings:extra_rustc_flag=-Wunused_qualifications
+build --@rules_rust//rust/settings:extra_rustc_flag=-Wunused_lifetimes
+build --@rules_rust//rust/settings:extra_rustc_flag=-Wredundant_lifetimes
+build --@rules_rust//rust/settings:extra_rustc_flag=-Wunused_macro_rules
+build --@rules_rust//rust/settings:extra_rustc_flag=-Wtrivial_numeric_casts
+build --@rules_rust//rust/settings:extra_rustc_flag=-Cdebuginfo=line-tables-only
+build --@rules_rust//rust/settings:extra_rustc_flag=-Coverflow-checks=on
+build --@rules_rust//rust/settings:extra_rustc_flag=-Cdebug-assertions=on
+
+build --aspects=@rules_rust//rust:defs.bzl%rust_clippy_aspect
+build --aspects=@rules_rust//rust:defs.bzl%rustfmt_aspect
+build --output_groups=+clippy_checks,+rustfmt_checks
+build --@rules_rust//rust/settings:clippy_flag=-Dwarnings
+build --@rules_rust//rust/settings:clippy_flag=-Wclippy::pedantic
+build --@rules_rust//rust/settings:clippy_flag=-Wclippy::unwrap_used
+build --@rules_rust//rust/settings:clippy_flag=-Wclippy::dbg_macro
+build --@rules_rust//rust/settings:clippy_flag=-Wclippy::todo
+build --@rules_rust//rust/settings:clippy_flag=-Wclippy::unimplemented
+build --@rules_rust//rust/settings:clippy_flag=-Wclippy::allow_attributes
+build --@rules_rust//rust/settings:clippy_flag=-Wclippy::allow_attributes_without_reason
+build --@rules_rust//rust/settings:clippy.toml=//:clippy.toml

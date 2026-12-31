@@ -1,9 +1,7 @@
 #![windows_subsystem = "windows"]
 
-mod game;
-
-use game::{Board, Mark, Outcome};
 use macroquad::prelude::*;
+use rules::{Board, Mark, Outcome};
 
 const BACKGROUND: Color = color_u8!(29, 32, 33, 255);
 const GRID: Color = color_u8!(168, 153, 132, 255);
@@ -52,23 +50,25 @@ impl Layout {
     }
 
     fn cell_at(&self, (mx, my): (f32, f32)) -> Option<usize> {
-        let col = ((mx - self.x) / self.cell).floor();
-        let row = ((my - self.y) / self.cell).floor();
-        ((0.0..3.0).contains(&col) && (0.0..3.0).contains(&row))
-            .then(|| row as usize * 3 + col as usize)
+        let half = self.cell / 2.0;
+        (0..9).find(|&i| {
+            let c = self.center(i);
+            (mx - c.x).abs() < half && (my - c.y).abs() < half
+        })
     }
 
     fn center(&self, i: usize) -> Vec2 {
+        const STEPS: [f32; 3] = [0.5, 1.5, 2.5];
         vec2(
-            self.x + (i % 3) as f32 * self.cell + self.cell / 2.0,
-            self.y + (i / 3) as f32 * self.cell + self.cell / 2.0,
+            self.x + STEPS[i % 3] * self.cell,
+            self.y + STEPS[i / 3] * self.cell,
         )
     }
 }
 
 fn place(board: &mut Board, i: usize, tally: &mut Tally) {
-    board[i] = Some(game::to_move(board));
-    if let Some(outcome) = game::outcome(board) {
+    board[i] = Some(rules::to_move(board));
+    if let Some(outcome) = rules::outcome(board) {
         tally.record(outcome);
     }
 }
@@ -82,13 +82,18 @@ fn draw(board: &Board, layout: &Layout, status: &str, tally: &Tally) {
     );
     for (text, y, size) in [(status, 40.0, 36), (score.as_str(), 74.0, 24)] {
         let width = measure_text(text, None, size, 1.0).width;
-        draw_text(text, (screen_width() - width) / 2.0, y, size as f32, TEXT);
+        draw_text(
+            text,
+            (screen_width() - width) / 2.0,
+            y,
+            f32::from(size),
+            TEXT,
+        );
     }
 
     let side = layout.cell * 3.0;
     let thickness = layout.cell * 0.04;
-    for k in 1..3 {
-        let offset = k as f32 * layout.cell;
+    for offset in [layout.cell, 2.0 * layout.cell] {
         draw_line(
             layout.x + offset,
             layout.y,
@@ -135,7 +140,7 @@ fn draw(board: &Board, layout: &Layout, status: &str, tally: &Tally) {
         }
     }
 
-    if let Some(Outcome::Win(_, [a, _, c])) = game::outcome(board) {
+    if let Some(Outcome::Win(_, [a, _, c])) = rules::outcome(board) {
         let (from, to) = (layout.center(a), layout.center(c));
         draw_line(from.x, from.y, to.x, to.y, stroke * 0.6, TEXT);
     }
@@ -160,7 +165,7 @@ async fn main() {
         let layout = Layout::new();
         let clicked = is_mouse_button_pressed(MouseButton::Left);
 
-        let status = match game::outcome(&board) {
+        let status = match rules::outcome(&board) {
             Some(outcome) => {
                 if clicked || is_key_pressed(KeyCode::R) {
                     board = [None; 9];
@@ -171,7 +176,7 @@ async fn main() {
                     Outcome::Draw => "Draw. Click to play again",
                 }
             }
-            None if game::to_move(&board) == PLAYER => {
+            None if rules::to_move(&board) == PLAYER => {
                 if clicked
                     && let Some(i) = layout.cell_at(mouse_position())
                     && board[i].is_none()
@@ -184,7 +189,7 @@ async fn main() {
                 let at = *cpu_moves_at.get_or_insert(get_time() + CPU_DELAY);
                 if get_time() >= at {
                     cpu_moves_at = None;
-                    if let Some(i) = game::best_move(&board) {
+                    if let Some(i) = rules::best_move(&board) {
                         place(&mut board, i, &mut tally);
                     }
                 }
