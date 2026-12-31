@@ -18,7 +18,8 @@ make ci       # lint, test, build the zip, check it against the jam's limits
 
 `dist/tictactoe.zip` is the jam's single upload: `index.html`, the wasm and its JS
 loader at the root (itch.io plays it in the browser), plus `tictactoe.exe` for Windows.
-`scripts/check_zip.py` enforces the jam's ZIP rules and prints the SHA-256.
+`scripts/check_zip.py` enforces the jam's ZIP rules and itch.io's HTML5 limits, prints the
+headroom against each, and the SHA-256.
 
 Pushing a `v*` tag makes CI run `butler push` to `enderbsd/asmongold-v1:web`, using the
 `BUTLER_API_KEY` repository secret.

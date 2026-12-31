@@ -20,12 +20,15 @@
 - v1 is a throwaway that exists to prove the pipeline. The jam entry starts fresh as `asmongold_v2` on January 1, 2027. Jam rules: no project code, art or design before Jan 1, so the game code here does not carry over. Tooling (flake, Makefile, `scripts/check_zip.py`, CI) may carry over and must be disclosed as reuse.
 - Everything goes through make; `make help` says what each target does. make enters the flake's dev shell itself. `make ci` is exactly what GitHub Actions runs: fmt, clippy `-D warnings`, tests, zip, check.
 - Jam build rules (joinaigamejam.com/#/rules), enforced by `make check`; keep `scripts/check_zip.py` in step with the rules:
-  - A working Windows PC or browser game. Browser play on itch.io is optional; a browser game must include its playable export in the ZIP.
+  - A working Windows PC or browser game. The jam does not need it playable on itch.io; a browser game must include its playable export in the ZIP.
   - One free standalone ZIP, the only upload, hosted directly on a public itch.io page dated January 1, 2027 or later.
   - At most 512 MiB compressed, 2 GiB unpacked, 10,000 entries, 512 MiB per file. Stored or Deflate only; no passwords, no archives inside, no links.
   - Deflate barely shrinks compressed media, so 512 MiB is the real asset budget: ship compressed formats (KTX2/Basis, Ogg/Opus), and check the size as you add assets.
   - The jam pins the ZIP's SHA-256 at submission. Any change means a new scan and approval.
   - At least 30 minutes of gameplay with a clear beginning and end. Trailer of 60 s or more, with at least 30 s of unedited gameplay. Voting is trailer-only; judges download the ZIP.
   - Entries close January 28, 11:59 PM Central. Keep dated evidence: commit often.
+- Target: the browser, played on the itch.io page. The same ZIP also carries a Windows exe. If the game outgrows itch.io HTML5, it becomes a Windows download and these limits go:
+  - itch.io HTML5 (itch.io/docs/creators/html5), also enforced by `make check`: at most 500 MB unpacked, 1,000 files, 200 MB per file, paths of 240 characters. `index.html` at the root; relative, case-exact paths (a missing file is a 403); HTTPS for anything off-site.
+  - The browser: one thread (no `std::thread` on wasm32-unknown-unknown), at most 4 GiB of memory, no filesystem (embed or fetch assets; saves in localStorage), WebGL-level graphics, audio only after a click. The whole download comes before play, so size is load time.
 - Release: a `v*` tag makes CI `butler push` the checked ZIP to `enderbsd/asmongold-v1:web` (secret `BUTLER_API_KEY`). butler unpacks the ZIP and pushes its files, so the file itch serves is probably not byte-identical to ours (unverified: download it from the page and compare). Until we know whether the jam hashes itch's copy or ours, submit by uploading the exact ZIP through the itch.io web form. In v2, publishing is manual (`workflow_dispatch`), never automatic after submission.
 - Only main. GitHub over HTTPS through gh; this machine has no GitHub SSH key.
