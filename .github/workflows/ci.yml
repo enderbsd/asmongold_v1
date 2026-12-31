@@ -10,11 +10,11 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0 # git describe names the itch.io version
-      - uses: cachix/install-nix-action@v31
-      - uses: actions/cache@v4
+      - uses: cachix/install-nix-action@v32
+      - uses: actions/cache@v6
         with:
           path: |
             ~/.cargo/registry
@@ -23,7 +23,7 @@ jobs:
           key: cargo-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml', 'flake.lock') }}
           restore-keys: cargo-
       - run: make ci
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: tictactoe-zip
           path: dist/tictactoe.zip
@@ -35,11 +35,11 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - uses: cachix/install-nix-action@v31
-      - uses: actions/download-artifact@v4
+      - uses: cachix/install-nix-action@v32
+      - uses: actions/download-artifact@v8
         with:
           name: tictactoe-zip
           path: dist
