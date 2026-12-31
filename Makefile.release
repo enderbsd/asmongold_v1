@@ -1,0 +1,21 @@
+ZIP := dist/tictactoe.zip
+ITCH_TARGET := enderbsd/asmongold-v1:web
+VERSION = $$(git describe --tags --always --dirty)
+
+# Checks ZIP $(1) against the jam's and itch.io's rules (tools/jamzip).
+jamzip-check = "$(RELEASE_BIN)/tools/jamzip/jamzip" check $(abspath $(1))
+
+release-zip: ## the release ZIP in dist/, checked against the jam's and itch.io's rules
+	$(call bazel-release,//src/apps/client:release //tools/jamzip)
+	@mkdir -p $(dir $(ZIP))
+	@install -m 644 "$(RELEASE_BIN)/src/apps/client/tictactoe.zip" $(ZIP)
+	@$(call jamzip-check,$(ZIP))
+
+release-inspect: ## ZIP=path: checks any ZIP, such as the one itch.io serves
+	$(call bazel-release,//tools/jamzip)
+	@$(call jamzip-check,$(ZIP))
+
+release-publish: ## butler push of dist's ZIP to itch.io (BUTLER_API_KEY, or butler login)
+	butler push $(ZIP) $(ITCH_TARGET) --userversion "$(VERSION)"
+
+.PHONY: release-zip release-inspect release-publish

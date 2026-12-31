@@ -1,0 +1,5 @@
+client-run: ## the native client, against the server on this machine (make servers-up)
+	$(call bazel-build,//src/apps/client:tictactoe)
+	@"$(BUILD_ALL_BIN)/src/apps/client/tictactoe"
+
+.PHONY: client-run

@@ -4,4 +4,5 @@ rust_library(
     name = "rules",
     srcs = ["lib.rs"],
     visibility = ["//visibility:public"],
+    deps = ["@crates//:serde"],
 )

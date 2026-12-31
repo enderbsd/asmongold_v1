@@ -1,0 +1,14 @@
+WEB_PORT ?= 8000
+WEB_CONTAINER := asmongold_web
+
+# The page as itch.io serves it: the release ZIP's files, straight from the ZIP (tools/serve), from dist/ mounted
+# read-only, so a new ZIP needs only a new web-up.
+web-up: servers-image release-zip ## WEB_PORT=8000: the release ZIP's page in Docker, served from the ZIP
+	@$(call container-up,$(WEB_CONTAINER),-v $(abspath $(dir $(ZIP))):/web:ro,/app/serve /web/$(notdir $(ZIP)) $(WEB_PORT))
+	@$(call listening,127.0.0.1:$(WEB_PORT),$(WEB_CONTAINER))
+	@echo "page on http://127.0.0.1:$(WEB_PORT); logs: docker logs -f $(WEB_CONTAINER)"
+
+web-off: ## stops it
+	@docker rm -f $(WEB_CONTAINER) >/dev/null 2>&1 || true
+
+.PHONY: web-up web-off

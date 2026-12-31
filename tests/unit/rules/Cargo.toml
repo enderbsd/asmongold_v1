@@ -10,4 +10,4 @@ name = "rules"
 path = "rules.rs"
 
 [dev-dependencies]
-rules = { path = "../../src/rules" }
+rules = { path = "../../../src/engine/rules" }

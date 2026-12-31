@@ -1,0 +1,26 @@
+# Where the server listens: protocol::LOCAL_SERVER, the address the client dials.
+SERVER_ADDRESS := 127.0.0.1:8001
+SERVER_CONTAINER := asmongold_server
+
+# The servers' image (infrastructure/servers.Dockerfile): the release build's binaries, staged as its build context.
+SERVERS_IMAGE := asmongold-servers:local
+SERVERS_STAGE := $(BAZEL_CACHE)/servers-image
+SERVERS_TARGETS := //src/apps/server:asmongold_server //tools/serve
+
+servers-image:
+	$(call bazel-release,$(SERVERS_TARGETS))
+	@bin="$(RELEASE_BIN)" && mkdir -p $(SERVERS_STAGE) && \
+		install -m 0555 "$$bin/src/apps/server/asmongold_server" "$$bin/tools/serve/serve" $(SERVERS_STAGE)/
+	@docker build -q --network host -f infrastructure/servers.Dockerfile -t $(SERVERS_IMAGE) $(SERVERS_STAGE) \
+		>/dev/null && echo "$(SERVERS_IMAGE) built"
+
+servers-up: servers-image ## the game server in Docker on 127.0.0.1:8001, checked by two games
+	@$(call container-up,$(SERVER_CONTAINER),,/app/asmongold_server --bind $(SERVER_ADDRESS))
+	@$(call listening,$(SERVER_ADDRESS),$(SERVER_CONTAINER))
+	$(servers-checked)
+	@echo "server on ws://$(SERVER_ADDRESS); logs: docker logs -f $(SERVER_CONTAINER)"
+
+servers-off: ## stops it
+	@docker rm -f $(SERVER_CONTAINER) >/dev/null 2>&1 || true
+
+.PHONY: servers-image servers-up servers-off

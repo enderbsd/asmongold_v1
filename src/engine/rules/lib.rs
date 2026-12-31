@@ -1,6 +1,8 @@
 //! Tic-tac-toe rules and a perfect (negamax) opponent. No rendering here.
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub enum Mark {
     X,
     O,
@@ -19,7 +21,7 @@ impl Mark {
 /// Cells in row-major order: 0 1 2 / 3 4 5 / 6 7 8.
 pub type Board = [Option<Mark>; 9];
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub enum Outcome {
     Win(Mark, [usize; 3]),
     Draw,

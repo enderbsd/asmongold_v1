@@ -1,9 +1,15 @@
 [workspace]
 resolver = "3"
 members = [
-    "src/game",
-    "src/rules",
-    "tests/rules",
+    "src/apps/client",
+    "src/apps/server",
+    "src/engine/rules",
+    "src/shared/net",
+    "src/shared/protocol",
+    "tests/check/servers",
+    "tests/support",
+    "tests/unit/rules",
+    "tests/unit/server",
     "tools/jamzip",
     "tools/serve",
 ]
@@ -13,6 +19,14 @@ edition = "2024"
 rust-version = "1.100"
 
 [workspace.dependencies]
+futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
 macroquad = "0.4.16"
+quad-net = { version = "0.1.2", default-features = false }
+sapp-jsutils = "0.1.7"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
 sha2 = "0.11"
+tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "time"] }
+tokio-tungstenite = "0.30"
+tungstenite = "0.30"
 zip = { version = "9.10", default-features = false, features = ["deflate-flate2-zlib-rs"] }
