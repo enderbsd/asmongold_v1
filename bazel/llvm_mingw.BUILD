@@ -34,6 +34,8 @@ cc_toolchain_config(
         "%package(//)%/lib/clang",
     ],
     host_system_name = "x86_64-unknown-linux-gnu",
+    # No link time in the PE header: the same sources make the same exe, so the release ZIP's SHA-256 is reproducible.
+    link_flags = ["-Wl,--no-insert-timestamp"],
     target_libc = "ucrt",
     target_system_name = "x86_64-w64-mingw32",
     # The target-named wrappers set the target, compiler-rt, libunwind, libc++ and lld.
