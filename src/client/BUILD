@@ -6,14 +6,24 @@ rust_binary(
     compile_data = ["Cargo.toml"],
     # Cargo.toml's version: what the title screen and About show (CARGO_PKG_VERSION).
     version = "0.1.0",
+    srcs = ["main.rs"],
+    crate_root = "main.rs",
+    deps = [":gameplay", "//src/client/menu", "@crates//:bevy"],
+)
+
+rust_library(
+    name = "gameplay",
+    compile_data = ["Cargo.toml"],
+    visibility = ["//tests/unit:__pkg__"],
     srcs = glob(
         ["**/*.rs"],
         exclude = [
             "combat/**",
+            "main.rs",
             "menu/**",
         ],
     ),
-    crate_root = "main.rs",
+    crate_root = "lib.rs",
     deps = [
         ":combat",
         "//src/client/menu",

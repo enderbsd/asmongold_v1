@@ -36,7 +36,6 @@ pub struct AudioPlugin;
 impl Plugin for AudioPlugin {
     fn build(&self, app: &mut App) {
         app.add_audio_source::<Effect>()
-            .add_message::<PlaySfx>()
             .add_systems(Startup, synth::setup)
             .add_systems(Update, play_sfx.in_set(RenderSet::Audio));
     }

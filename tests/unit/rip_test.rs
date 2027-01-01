@@ -1,0 +1,266 @@
+//! Exercise the actual Bevy schedules and Rapier collision filters without a display.
+use bevy::{
+    input::mouse::AccumulatedMouseMotion, prelude::*, state::app::StatesPlugin,
+    time::TimeUpdateStrategy, window::CursorOptions,
+};
+use bevy_rapier3d::prelude::{CollisionGroups, Velocity};
+use combat::{MONSTER_COUNT, RipPhase};
+use gameplay::{
+    GROUP_WORLD, GameplayPlugin, MatchState, Monster, MonsterState, Player, PlayerInput, RipState,
+};
+use menu::{Screen, fov::Fov, ui::Overlay};
+use std::time::Duration;
+
+fn arena() -> App {
+    let mut app = App::new();
+    app.add_plugins((MinimalPlugins, TransformPlugin, StatesPlugin))
+        .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_millis(
+            20,
+        )))
+        .insert_state(Screen::Playing)
+        .init_resource::<Overlay>()
+        .init_resource::<Fov>()
+        .init_resource::<Assets<Mesh>>()
+        .init_resource::<Assets<StandardMaterial>>()
+        .init_resource::<ButtonInput<KeyCode>>()
+        .init_resource::<ButtonInput<MouseButton>>()
+        .init_resource::<AccumulatedMouseMotion>()
+        .add_plugins(GameplayPlugin);
+    app.world_mut().spawn((
+        Window {
+            focused: true,
+            ..default()
+        },
+        CursorOptions::default(),
+    ));
+    app.finish();
+    app.cleanup();
+    app.update();
+    app
+}
+
+fn frames(app: &mut App, n: u16) {
+    for _ in 0..n {
+        app.update();
+    }
+}
+
+fn press(app: &mut App) {
+    app.world_mut()
+        .resource_mut::<ButtonInput<MouseButton>>()
+        .press(MouseButton::Left);
+    app.update();
+    app.world_mut()
+        .resource_mut::<ButtonInput<MouseButton>>()
+        .clear();
+}
+
+fn release(app: &mut App) {
+    app.world_mut()
+        .resource_mut::<ButtonInput<MouseButton>>()
+        .release(MouseButton::Left);
+}
+
+fn living(world: &mut World) -> usize {
+    world
+        .query::<&Monster>()
+        .iter(world)
+        .filter(|m| m.state != MonsterState::Dying)
+        .count()
+}
+
+fn start_rip(app: &mut App) -> (Entity, Entity) {
+    let world = app.world_mut();
+    let hero = world
+        .query_filtered::<&Transform, With<Player>>()
+        .single(world)
+        .expect("one player")
+        .translation;
+    let (victim, arm) = {
+        let (id, monster, mut pose) = world
+            .query::<(Entity, &Monster, &mut Transform)>()
+            .iter_mut(world)
+            .find(|(_, m, _)| m.state == MonsterState::Stalking)
+            .expect("living alien");
+        pose.translation = hero.with_y(1.28) + Vec3::NEG_Z * 3.;
+        pose.rotation = Quat::from_rotation_y(std::f32::consts::PI);
+        (id, monster.chest_arm_root)
+    };
+    world.resource_mut::<PlayerInput>().yaw = 0.;
+    press(app);
+    let action = app.world().resource::<RipState>().active.expect("grabbed");
+    assert_eq!(action.victim, victim);
+    (victim, arm)
+}
+
+#[test]
+fn misses_and_holding_do_not_queue_grabs() {
+    let mut app = arena();
+    press(&mut app);
+    frames(&mut app, 230);
+    let state = app.world().resource::<RipState>();
+    assert!(state.active.is_none());
+    assert!(state.target.is_some());
+    assert_eq!(app.world().resource::<MatchState>().ripped, 0);
+}
+
+#[test]
+fn snap_isolates_the_victim_then_discards_the_same_arm() {
+    let mut app = arena();
+    let (victim, arm) = start_rip(&mut app);
+    frames(&mut app, 29);
+    assert!(app.world().get::<ChildOf>(arm).is_some());
+    assert_eq!(app.world().resource::<MatchState>().ripped, 0);
+    app.update();
+    let world = app.world_mut();
+    assert_eq!(living(world), usize::from(MONSTER_COUNT));
+    assert_eq!(world.resource::<MatchState>().ripped, 1);
+    assert!(world.get::<ChildOf>(arm).is_none());
+    assert!(world.get::<Velocity>(arm).is_none());
+    assert_eq!(
+        world
+            .get::<CollisionGroups>(victim)
+            .expect("victim")
+            .filters,
+        GROUP_WORLD
+    );
+    for (id, v) in world
+        .query_filtered::<(Entity, &Velocity), With<Monster>>()
+        .iter(world)
+    {
+        assert_eq!(id == victim, v.linear.length() > 10.);
+    }
+    release(&mut app);
+    press(&mut app);
+    frames(&mut app, 22);
+    assert_eq!(
+        app.world()
+            .get::<CollisionGroups>(arm)
+            .expect("discarded")
+            .filters,
+        GROUP_WORLD
+    );
+    frames(&mut app, 180);
+    assert_eq!(app.world().resource::<MatchState>().ripped, 1);
+    assert!(app.world().get_entity(arm).is_err());
+    assert!(app.world().get_entity(victim).is_err());
+    assert_eq!(living(app.world_mut()), usize::from(MONSTER_COUNT));
+}
+
+#[test]
+fn pause_and_reset_during_freeze_do_not_leave_time_stopped() {
+    let mut app = arena();
+    let (_, arm) = start_rip(&mut app);
+    frames(&mut app, 30);
+    *app.world_mut().resource_mut::<Overlay>() = Overlay::Settings;
+    frames(&mut app, 80);
+    assert_eq!(
+        app.world()
+            .resource::<RipState>()
+            .active
+            .expect("suspended")
+            .clock
+            .phase(),
+        RipPhase::Snap
+    );
+    *app.world_mut().resource_mut::<Overlay>() = Overlay::None;
+    app.world_mut()
+        .resource_mut::<ButtonInput<KeyCode>>()
+        .press(KeyCode::Enter);
+    app.update();
+    let world = app.world_mut();
+    assert!(world.resource::<RipState>().active.is_none());
+    assert!(world.get_entity(arm).is_err());
+    assert_eq!(world.resource::<MatchState>().ripped, 0);
+    let time = world.resource::<Time<Virtual>>();
+    assert!(!time.is_paused());
+    assert!((time.relative_speed() - 1.).abs() < f32::EPSILON);
+    assert_eq!(living(world), usize::from(MONSTER_COUNT));
+}
+
+#[test]
+fn consecutive_rips_replenish_the_crowd_and_retire_all_props() {
+    let mut app = arena();
+    frames(&mut app, 220);
+    let mut launched = Vec::new();
+    for count in 1..=24 {
+        // Pan across the crowd while reinforcements approach.
+        for _ in 0..1100 {
+            if app.world().resource::<RipState>().target.is_some() {
+                break;
+            }
+            app.world_mut().resource_mut::<PlayerInput>().yaw += 0.08;
+            app.update();
+        }
+        press(&mut app);
+        release(&mut app);
+        let victim = app
+            .world()
+            .resource::<RipState>()
+            .active
+            .expect("available chest")
+            .victim;
+        let arm = app
+            .world()
+            .get::<Monster>(victim)
+            .expect("victim")
+            .chest_arm_root;
+        launched.extend([victim, arm]);
+        frames(&mut app, 65);
+        let world = app.world_mut();
+        assert!(world.resource::<RipState>().active.is_none());
+        assert_eq!(world.resource::<MatchState>().ripped, count);
+        assert_eq!(living(world), usize::from(MONSTER_COUNT));
+        assert!(
+            launched
+                .iter()
+                .filter(|&&id| world.get_entity(id).is_ok())
+                .count()
+                <= 12
+        );
+    }
+    frames(&mut app, 160);
+    assert!(
+        launched
+            .into_iter()
+            .all(|id| app.world().get_entity(id).is_err())
+    );
+}
+
+fn set_focus(world: &mut World, focused: bool) {
+    world
+        .query::<&mut Window>()
+        .single_mut(world)
+        .expect("window")
+        .focused = focused;
+}
+
+#[test]
+fn focus_loss_suspends_and_return_to_title_clears_the_grab() {
+    let mut app = arena();
+    let (victim, arm) = start_rip(&mut app);
+    frames(&mut app, 15);
+    set_focus(app.world_mut(), false);
+    frames(&mut app, 80);
+    assert_eq!(app.world().resource::<MatchState>().ripped, 0);
+    set_focus(app.world_mut(), true);
+    release(&mut app);
+    press(&mut app);
+    frames(&mut app, 16);
+    assert_eq!(app.world().resource::<MatchState>().ripped, 1);
+    app.world_mut()
+        .resource_mut::<NextState<Screen>>()
+        .set(Screen::Title);
+    app.update();
+    let world = app.world_mut();
+    assert!(world.get_entity(victim).is_err());
+    assert!(world.get_entity(arm).is_err());
+    assert!(world.resource::<RipState>().active.is_none());
+    assert_eq!(living(world), 0);
+    assert!((world.resource::<Time<Virtual>>().relative_speed() - 1.).abs() < f32::EPSILON);
+    world
+        .resource_mut::<NextState<Screen>>()
+        .set(Screen::Playing);
+    app.update();
+    assert_eq!(living(app.world_mut()), usize::from(MONSTER_COUNT));
+}

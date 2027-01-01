@@ -35,3 +35,15 @@ rust_test(
         "placement_test",
     ]
 ]
+
+rust_test(
+    name = "rip_test",
+    srcs = ["rip_test.rs"],
+    deps = [
+        "//src/client:combat",
+        "//src/client:gameplay",
+        "//src/client/menu",
+        "@crates//:bevy",
+        "@crates//:bevy_rapier3d",
+    ],
+)

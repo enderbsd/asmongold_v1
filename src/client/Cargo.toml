@@ -15,9 +15,9 @@ bevy = { version = "=0.20.1", default-features = false, features = [
     "bevy_pbr", "bevy_core_pipeline", "bevy_render", "bevy_ui_render", "default_font", "bevy_state",
 ] }
 bevy_rapier3d = { version = "=0.37.0", default-features = false, features = ["dim3"] }
-bevy_math = "=0.20.1"
+combat = { path = "combat" }
 menu = { path = "menu" }
 
 [lib]
-name = "combat"
-path = "combat/lib.rs"
+name = "gameplay"
+path = "lib.rs"
