@@ -1,7 +1,10 @@
 //! Normal-aligned 3D particle bursts and bouncing debris fragments.
 
 use super::SpawnBurst;
-use crate::arena::{Kit, YELLOW};
+use crate::{
+    kit::{Kit, YELLOW},
+    schedule::ArenaScoped,
+};
 use bevy::prelude::*;
 
 #[derive(Component)]
@@ -42,6 +45,7 @@ pub fn update_particles(
             let size = 0.09 + 0.06 * (fi * 2.7).sin().abs();
             let paint = if i % 3 == 0 { YELLOW } else { burst.color };
             commands.spawn((
+                ArenaScoped,
                 kit.part(
                     &kit.cube,
                     paint,

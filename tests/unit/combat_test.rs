@@ -1,8 +1,9 @@
 use combat::{
     DashState, EDGE, FLIGHT_ALTITUDE_MAX, FLIGHT_BLAST_RADIUS, FLIGHT_BOOST_SPEED,
-    FLIGHT_CHARGE_TIME, FinisherDeck, FinisherKind, FlightInput, FlightPhase, FlightState,
-    JUMP_SPEED, MONSTER_COUNT, RipPhase, RipSequence, STEP, SpaceState, TAKEOFF_SPEED, Vec2, Vec3,
-    blitz_knockback, movement::replacement, radial_knockback, spawn_positions, vertical_speed,
+    FLIGHT_CHARGE_TIME, FinisherDeck, FinisherKind, FlightConfig, FlightInput, FlightPhase,
+    FlightState, JUMP_SPEED, MONSTER_COUNT, RipPhase, RipSequence, STEP, SpaceState, TAKEOFF_SPEED,
+    Vec2, Vec3, blitz_knockback, movement::replacement, radial_knockback, spawn_positions,
+    vertical_speed,
 };
 use std::time::Duration;
 
@@ -280,4 +281,24 @@ fn seeded_deck_exhausts_each_bag_without_repeating_at_the_seam() {
             last = Some(kind);
         }
     }
+}
+
+#[test]
+fn custom_flight_config_overrides_charge_duration_and_takeoff_speed() {
+    let mut flight = FlightState::with_config(FlightConfig {
+        charge_time: 0.50,
+        takeoff_speed: 35.0,
+        ..FlightConfig::default()
+    });
+    flight.step(STEP, flight_input(SpaceState::JustPressed, true), 0.);
+    let mut boom = false;
+    for _ in 0..35_u16 {
+        let tick = flight.step(STEP, flight_input(SpaceState::Held, true), 0.);
+        if tick.takeoff_boom {
+            assert_eq!(tick.override_vel, Some(Vec3::new(0., 35.0, 0.)));
+            boom = true;
+            break;
+        }
+    }
+    assert!(boom);
 }

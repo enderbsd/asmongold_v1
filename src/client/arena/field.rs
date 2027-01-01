@@ -1,7 +1,9 @@
 //! Desert arena floor, perimeter colliders, ricochet sandstone monoliths, and distant rock ring.
 
-use super::kit::{Kit, OFFWHITE, SAND, TERRACOTTA};
-use crate::physics::GROUP_WORLD;
+use crate::{
+    kit::{Kit, OFFWHITE, SAND, TERRACOTTA},
+    physics::GROUP_WORLD,
+};
 use bevy::prelude::*;
 use bevy_rapier3d::prelude::*;
 use combat::EDGE;

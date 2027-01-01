@@ -1,13 +1,14 @@
-//! Message-driven bursts, levitating charge pebbles, shockwave rings, and flight contrails.
+//! Presentation-layer VFX plugin observing gameplay events and managing transient effects.
 
-mod flight;
+mod levitate;
 mod particles;
+mod react;
+mod shockwave;
+mod trails;
 
-use crate::schedule::{RenderSet, ResetArena};
+use crate::schedule::RenderSet;
 use bevy::prelude::*;
-use flight::{LevitatePebble, ShockwaveShard, WindStreak};
 use menu::Screen;
-use particles::Debris;
 
 #[derive(Message, Clone, Copy, Debug)]
 pub struct SpawnBurst {
@@ -52,34 +53,17 @@ impl Plugin for VfxPlugin {
             .add_systems(
                 Update,
                 (
-                    clear_on_reset,
-                    particles::update_particles.run_if(in_state(Screen::Playing)),
-                    flight::update_levitate.run_if(in_state(Screen::Playing)),
-                    flight::update_shockwaves.run_if(in_state(Screen::Playing)),
-                    flight::update_trails.run_if(in_state(Screen::Playing)),
+                    react::react_to_events,
+                    (
+                        particles::update_particles,
+                        levitate::update_levitate,
+                        shockwave::update_shockwaves,
+                        trails::update_trails,
+                    ),
                 )
                     .chain()
+                    .run_if(in_state(Screen::Playing))
                     .in_set(RenderSet::Vfx),
             );
-    }
-}
-
-type VfxFilter = Or<(
-    With<Debris>,
-    With<LevitatePebble>,
-    With<ShockwaveShard>,
-    With<WindStreak>,
-)>;
-
-fn clear_on_reset(
-    mut commands: Commands,
-    mut events: MessageReader<ResetArena>,
-    vfx: Query<Entity, VfxFilter>,
-) {
-    if events.read().count() == 0 {
-        return;
-    }
-    for entity in &vfx {
-        commands.entity(entity).despawn();
     }
 }

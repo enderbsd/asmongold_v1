@@ -1,15 +1,20 @@
-//! A replenishing crowd of non-attacking alien brutes.
+//! A replenishing crowd of alien brutes with event-driven knockback and replenishment.
 mod ai;
 mod animate;
 mod rig;
 
+pub use ai::EnemyConfig;
+pub use rig::CHEST_SOCKET_LOCAL;
+
 use crate::{
-    arena::Kit,
+    events::RipEvent,
+    kit::Kit,
+    player::Player,
     schedule::{RenderSet, ResetArena, SimSet},
 };
 use bevy::prelude::*;
+use combat::movement::replacement;
 use menu::Screen;
-pub use rig::CHEST_SOCKET_LOCAL;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum MonsterState {
@@ -17,14 +22,6 @@ pub enum MonsterState {
     Knocked { timer: f32 },
     BeingRipped,
     Dying,
-}
-
-#[derive(Message, Clone, Copy, Debug)]
-pub struct BlastMonsters {
-    pub origin: Vec3,
-    pub radius: f32,
-    pub force: f32,
-    pub lift: f32,
 }
 
 #[derive(Component)]
@@ -45,7 +42,7 @@ pub struct EnemyPlugin;
 
 impl Plugin for EnemyPlugin {
     fn build(&self, app: &mut App) {
-        app.add_message::<BlastMonsters>()
+        app.init_resource::<EnemyConfig>()
             .add_systems(
                 FixedUpdate,
                 (ai::apply_flight_knockback, ai::step_ai)
@@ -55,7 +52,10 @@ impl Plugin for EnemyPlugin {
             .add_systems(
                 Update,
                 (
-                    reset_enemies.in_set(RenderSet::Reset),
+                    respawn_on_reset.in_set(RenderSet::Reset),
+                    replenish_on_snap
+                        .run_if(in_state(Screen::Playing))
+                        .in_set(RenderSet::Spawn),
                     animate::clear_sightline
                         .run_if(in_state(Screen::Playing))
                         .in_set(RenderSet::Animate),
@@ -67,24 +67,39 @@ impl Plugin for EnemyPlugin {
     }
 }
 
-pub fn replace(commands: &mut Commands, kit: &Kit, index: usize, spot: Vec2) {
-    rig::spawn_one(commands, kit, index, spot);
-}
-
-fn reset_enemies(
+fn respawn_on_reset(
     mut commands: Commands,
     mut events: MessageReader<ResetArena>,
     kit: Res<Kit>,
     screen: Res<State<Screen>>,
-    existing: Query<Entity, With<Monster>>,
 ) {
     if events.read().count() == 0 {
         return;
     }
-    for entity in &existing {
-        commands.entity(entity).despawn();
-    }
     if *screen.into_inner().get() == Screen::Playing {
         rig::spawn_all(&mut commands, kit.into_inner());
+    }
+}
+
+fn replenish_on_snap(
+    mut commands: Commands,
+    mut events: MessageReader<RipEvent>,
+    kit: Res<Kit>,
+    hero: Single<&Transform, With<Player>>,
+    enemies: Query<&Transform, With<Monster>>,
+) {
+    let kit = kit.into_inner();
+    let hero_xz = hero.into_inner().translation.xz();
+    let mut occupied: Vec<Vec2> = enemies.iter().map(|t| t.translation.xz()).collect();
+    for ev in events.read() {
+        if let RipEvent::Snapped {
+            forward, ripped, ..
+        } = *ev
+        {
+            let spot = replacement(hero_xz, forward.xz(), &occupied)
+                .expect("the crowd cannot cover all 96 perimeter sites");
+            rig::spawn_one(&mut commands, kit, ripped as usize, spot);
+            occupied.push(spot);
+        }
     }
 }

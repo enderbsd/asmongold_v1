@@ -2,8 +2,9 @@
 
 use super::{Monster, MonsterState};
 use crate::{
-    arena::{EYE_GOLD, ICHOR, INK, Kit, MONSTER_PALETTES, OFFWHITE, SOCKET_DARK, STEEL, YELLOW},
+    kit::{EYE_GOLD, ICHOR, INK, Kit, MONSTER_PALETTES, OFFWHITE, SOCKET_DARK, STEEL, YELLOW},
     physics::{GROUP_MONSTER, PrevPose, VisualRoot},
+    schedule::ArenaScoped,
 };
 use bevy::prelude::*;
 use bevy_rapier3d::prelude::*;
@@ -281,6 +282,7 @@ pub(super) fn spawn_one(commands: &mut Commands, kit: &Kit, index: usize, spot: 
         .with_rotation(Quat::from_rotation_y(yaw));
     let root = commands
         .spawn((
+            ArenaScoped,
             root_transform,
             PrevPose::from_transform(root_transform),
             Visibility::Inherited,

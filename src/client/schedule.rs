@@ -1,4 +1,4 @@
-//! Shared execution sets, match lifecycle state, time dilation, and arena reset coordination.
+//! Shared execution sets, match lifecycle state, arena-scoped cleanup, and reset coordination.
 
 use bevy::{
     input::common_conditions::input_just_pressed,
@@ -12,6 +12,17 @@ use menu::{Screen, ui::Overlay};
 #[derive(Component)]
 pub struct WorldCamera;
 
+/// Marker component for transient arena entities despawned automatically on `ResetArena`.
+#[derive(Component)]
+pub struct ArenaScoped;
+
+/// Ordered input phases run before the fixed-step simulation loop.
+#[derive(SystemSet, Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum InputSet {
+    MenuSync,
+    ReadControls,
+}
+
 /// Ordered fixed-step simulation phases.
 #[derive(SystemSet, Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum SimSet {
@@ -20,11 +31,13 @@ pub enum SimSet {
     Ai,
 }
 
-/// Ordered per-frame presentation phases.
+/// Ordered per-frame presentation and reaction phases.
 #[derive(SystemSet, Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum RenderSet {
+    Despawn,
     Reset,
     Sequence,
+    Spawn,
     Camera,
     Interpolate,
     Animate,
@@ -33,7 +46,7 @@ pub enum RenderSet {
     Hud,
 }
 
-/// High-level match lifecycle and time-dilation state.
+/// High-level match lifecycle state.
 #[derive(Resource, Default)]
 pub struct MatchState {
     pub ripped: u32,
@@ -41,7 +54,7 @@ pub struct MatchState {
     pub reset: bool,
 }
 
-/// Broadcast when the arena should reset (on entering `Screen::Playing` or pressing `Enter`).
+/// Broadcast when the arena should reset (on entering/exiting `Screen::Playing` or pressing `Enter`).
 #[derive(Message, Clone, Copy, Debug, Default)]
 pub struct ResetArena;
 
@@ -58,6 +71,12 @@ impl Plugin for SchedulePlugin {
         app.init_resource::<MatchState>()
             .add_message::<ResetArena>()
             .configure_sets(
+                RunFixedMainLoop,
+                (InputSet::MenuSync, InputSet::ReadControls)
+                    .chain()
+                    .in_set(RunFixedMainLoopSystems::BeforeFixedMainLoop),
+            )
+            .configure_sets(
                 FixedUpdate,
                 (SimSet::RecordPoses, SimSet::Movement, SimSet::Ai)
                     .chain()
@@ -67,8 +86,10 @@ impl Plugin for SchedulePlugin {
             .configure_sets(
                 Update,
                 (
+                    RenderSet::Despawn,
                     RenderSet::Reset,
                     RenderSet::Sequence,
+                    RenderSet::Spawn,
                     RenderSet::Camera,
                     RenderSet::Interpolate,
                     RenderSet::Animate,
@@ -85,16 +106,20 @@ impl Plugin for SchedulePlugin {
                 emit_reset
                     .run_if(input_just_pressed(KeyCode::Enter))
                     .run_if(fighting)
-                    .in_set(RunFixedMainLoopSystems::BeforeFixedMainLoop),
+                    .in_set(InputSet::MenuSync),
             )
             .add_systems(OnExit(Screen::Playing), emit_reset)
             .add_systems(
                 RunFixedMainLoop,
-                follow_menu_state
-                    .before(crate::player::input::read_controls)
-                    .in_set(RunFixedMainLoopSystems::BeforeFixedMainLoop),
+                follow_menu_state.in_set(InputSet::MenuSync),
             )
-            .add_systems(Update, reset_match_state.in_set(RenderSet::Reset));
+            .add_systems(
+                Update,
+                (
+                    despawn_arena_scoped.in_set(RenderSet::Despawn),
+                    reset_match_state.in_set(RenderSet::Reset),
+                ),
+            );
     }
 }
 
@@ -107,6 +132,19 @@ fn attach_ui_to_world_camera(mut commands: Commands, camera: Single<Entity, With
 
 fn emit_reset(mut writer: MessageWriter<ResetArena>) {
     writer.write(ResetArena);
+}
+
+fn despawn_arena_scoped(
+    mut commands: Commands,
+    mut events: MessageReader<ResetArena>,
+    scoped: Query<Entity, With<ArenaScoped>>,
+) {
+    if events.read().count() == 0 {
+        return;
+    }
+    for entity in &scoped {
+        commands.entity(entity).despawn();
+    }
 }
 
 fn reset_match_state(

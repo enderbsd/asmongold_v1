@@ -4,6 +4,7 @@
 
 pub mod finisher;
 pub mod flight;
+pub mod knockback;
 pub mod movement;
 pub mod rip;
 
@@ -11,10 +12,10 @@ pub use bevy_math::{Vec2, Vec3};
 pub use finisher::{FinisherDeck, FinisherKind, FinisherSpec};
 pub use flight::{
     FLIGHT_ALTITUDE_MAX, FLIGHT_BLAST_RADIUS, FLIGHT_BOOST_SPEED, FLIGHT_CHARGE_TIME,
-    FLIGHT_CRUISE_SPEED, FlightInput, FlightPhase, FlightState, FlightTick, JUMP_SPEED,
-    LANDING_DURATION, SpaceState, TAKEOFF_DURATION, TAKEOFF_SPEED, TAP_JUMP_WINDOW,
-    blitz_knockback, radial_knockback,
+    FLIGHT_CRUISE_SPEED, FlightConfig, FlightInput, FlightPhase, FlightState, FlightTick,
+    JUMP_SPEED, LANDING_DURATION, SpaceState, TAKEOFF_DURATION, TAKEOFF_SPEED, TAP_JUMP_WINDOW,
 };
+pub use knockback::{blitz_knockback, radial_knockback};
 pub use movement::{DashState, spawn_positions, vertical_speed};
 pub use rip::{RipPhase, RipSequence};
 

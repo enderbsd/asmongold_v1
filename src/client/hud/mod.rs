@@ -1,7 +1,7 @@
 //! Rip count, focus prompt and availability reticle.
 
 use crate::{
-    arena::color,
+    kit::color,
     player::PlayerMotion,
     schedule::{MatchState, RenderSet},
     weapon::RipState,

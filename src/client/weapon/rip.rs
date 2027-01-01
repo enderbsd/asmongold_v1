@@ -1,17 +1,15 @@
 //! The same chest-arm entity stretches, comes free, then becomes a loose physics prop.
 use super::{Detached, Lifetime, RipState};
 use crate::{
-    arena::{ICHOR, Kit},
-    audio::{PlaySfx, Sfx},
-    enemy::{self, Monster, MonsterState},
+    enemy::{Monster, MonsterState},
+    events::RipEvent,
     physics::{GROUP_DEBRIS, GROUP_WORLD},
-    player::{CameraKick, Player, PlayerInput, PlayerMotion},
-    schedule::MatchState,
-    vfx::SpawnBurst,
+    player::{Player, PlayerInput, PlayerMotion},
+    schedule::{ArenaScoped, MatchState},
 };
 use bevy::{ecs::system::SystemParam, prelude::*, time::Real};
 use bevy_rapier3d::prelude::*;
-use combat::{FinisherDeck, FinisherKind, RipPhase, RipSequence, movement::replacement};
+use combat::{FinisherDeck, FinisherKind, RipPhase, RipSequence};
 
 #[derive(Clone, Copy)]
 pub struct Action {
@@ -29,10 +27,7 @@ pub struct Action {
 pub struct Scene<'w, 's> {
     hero: Single<'w, 's, &'static Transform, With<Player>>,
     enemies: Query<'w, 's, (Entity, &'static mut Monster, &'static Transform)>,
-    kit: Res<'w, Kit>,
-    kicks: MessageWriter<'w, CameraKick>,
-    bursts: MessageWriter<'w, SpawnBurst>,
-    sfx: MessageWriter<'w, PlaySfx>,
+    events: MessageWriter<'w, RipEvent>,
 }
 
 fn grab(
@@ -54,7 +49,7 @@ fn grab(
     commands
         .entity(victim)
         .insert((body, Velocity::zero(), GravityScale(0.), LockedAxes::all()));
-    scene.sfx.write(PlaySfx::new(Sfx::Grab, 0.94, 1.));
+    scene.events.write(RipEvent::Grabbed);
     Some(Action {
         kind: deck.draw(),
         victim,
@@ -76,25 +71,13 @@ fn snap(commands: &mut Commands, scene: &mut Scene<'_, '_>, rip: Action, state: 
     commands
         .entity(rip.arm)
         .remove::<ChildOf>()
-        .insert((Detached, rip.arm_pose()));
-    scene.bursts.write(SpawnBurst {
-        at: rip.socket().translation,
-        normal: -rip.forward + Vec3::Y * 0.3,
-        color: ICHOR,
-        count: 18,
-        speed: 9.,
-    });
-    scene.kicks.write(CameraKick::new(-rip.forward, 0.15, 2.2));
-    scene.sfx.write(PlaySfx::new(Sfx::Rip, 0.88, 1.12));
+        .insert((Detached, ArenaScoped, rip.arm_pose()));
     state.ripped = state.ripped.saturating_add(1);
-    let occupied: Vec<_> = scene
-        .enemies
-        .iter()
-        .map(|(_, _, t)| t.translation.xz())
-        .collect();
-    let spot = replacement(scene.hero.translation.xz(), rip.forward.xz(), &occupied)
-        .expect("the crowd cannot cover all 96 perimeter sites");
-    enemy::replace(commands, &scene.kit, state.ripped as usize, spot);
+    scene.events.write(RipEvent::Snapped {
+        socket: rip.socket().translation,
+        forward: rip.forward,
+        ripped: state.ripped,
+    });
 }
 
 fn discard(commands: &mut Commands, rip: Action) {
@@ -152,7 +135,7 @@ pub fn step(
     let clock = action.clock;
     world.set_relative_speed(clock.speed());
     if clock.entered(RipPhase::Struggle) {
-        scene.sfx.write(PlaySfx::new(Sfx::Strain, 1., 0.8));
+        scene.events.write(RipEvent::Struggled);
     }
     if clock.entered(RipPhase::Snap) {
         snap(&mut commands, &mut scene, action, &mut state);
@@ -163,7 +146,7 @@ pub fn step(
     }
     if clock.entered(release) {
         discard(&mut commands, action);
-        scene.sfx.write(PlaySfx::new(Sfx::Release, 1.15, 0.58));
+        scene.events.write(RipEvent::ArmReleased);
     } else if clock.phase() == RipPhase::Windup
         || (clock.phase() == RipPhase::Strike && release == RipPhase::Impact)
     {
@@ -187,21 +170,11 @@ fn impact(commands: &mut Commands, scene: &mut Scene<'_, '_>, action: Action) {
     if action.kind == FinisherKind::Hammer {
         target.insert(Restitution::coefficient(0.95));
     }
-    scene
-        .kicks
-        .write(CameraKick::new(-linear.normalize(), spec.kick, 5.5));
-    scene
-        .sfx
-        .write(PlaySfx::new(Sfx::Strike(action.kind), 1., 1.25));
-    scene.bursts.write(SpawnBurst {
+    scene.events.write(RipEvent::Impact {
+        kind: action.kind,
         at: action.contact(),
-        normal: linear.normalize(),
-        color: if action.kind == FinisherKind::Hammer {
-            crate::arena::SAND
-        } else {
-            crate::arena::OFFWHITE
-        },
-        count: spec.particles,
-        speed: 8. + linear.length() * 0.32,
+        linear,
+        kick: spec.kick,
+        particles: spec.particles,
     });
 }

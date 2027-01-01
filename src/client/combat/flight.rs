@@ -14,6 +14,37 @@ pub const FLIGHT_BLAST_RADIUS: f32 = 7.2;
 pub const LANDING_DURATION: f32 = 0.28;
 pub const JUMP_SPEED: f32 = 7.2;
 
+#[derive(Clone, Copy, Debug)]
+pub struct FlightConfig {
+    pub charge_time: f32,
+    pub tap_jump_window: f32,
+    pub takeoff_duration: f32,
+    pub takeoff_speed: f32,
+    pub cruise_speed: f32,
+    pub boost_speed: f32,
+    pub altitude_max: f32,
+    pub blast_radius: f32,
+    pub landing_duration: f32,
+    pub jump_speed: f32,
+}
+
+impl Default for FlightConfig {
+    fn default() -> Self {
+        Self {
+            charge_time: FLIGHT_CHARGE_TIME,
+            tap_jump_window: TAP_JUMP_WINDOW,
+            takeoff_duration: TAKEOFF_DURATION,
+            takeoff_speed: TAKEOFF_SPEED,
+            cruise_speed: FLIGHT_CRUISE_SPEED,
+            boost_speed: FLIGHT_BOOST_SPEED,
+            altitude_max: FLIGHT_ALTITUDE_MAX,
+            blast_radius: FLIGHT_BLAST_RADIUS,
+            landing_duration: LANDING_DURATION,
+            jump_speed: JUMP_SPEED,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum SpaceState {
     #[default]
@@ -85,19 +116,31 @@ pub struct FlightTick {
 pub struct FlightState {
     pub phase: FlightPhase,
     pub velocity: Vec3,
+    pub config: FlightConfig,
 }
 
 impl FlightState {
-    /// Raw charge ratio `0..=1` across the full `FLIGHT_CHARGE_TIME`.
+    #[must_use]
+    pub const fn with_config(config: FlightConfig) -> Self {
+        Self {
+            phase: FlightPhase::Grounded,
+            velocity: Vec3::ZERO,
+            config,
+        }
+    }
+
+    /// Raw charge ratio `0..=1` across the full `config.charge_time`.
     #[must_use]
     pub fn charge_progress(&self) -> f32 {
         match self.phase {
-            FlightPhase::Charging { elapsed, .. } => (elapsed / FLIGHT_CHARGE_TIME).clamp(0., 1.),
+            FlightPhase::Charging { elapsed, .. } => {
+                (elapsed / self.config.charge_time).clamp(0., 1.)
+            }
             _ => 0.,
         }
     }
 
-    /// Smooth `0..=1` crouch intensity that stays `0` during a quick tap jump and ramps in past `TAP_JUMP_WINDOW`.
+    /// Smooth `0..=1` crouch intensity that stays `0` during a quick tap jump and ramps in past `tap_jump_window`.
     #[must_use]
     pub fn crouch_weight(&self) -> f32 {
         match self.phase {
@@ -111,7 +154,7 @@ impl FlightState {
     pub fn landing_weight(&self) -> f32 {
         match self.phase {
             FlightPhase::Landing { timer, heavy } => {
-                let u = (timer / LANDING_DURATION).clamp(0., 1.);
+                let u = (timer / self.config.landing_duration).clamp(0., 1.);
                 let scale = if heavy { 1.0 } else { 0.65 };
                 (u * std::f32::consts::PI).sin() * scale
             }
@@ -122,7 +165,7 @@ impl FlightState {
     #[must_use]
     pub const fn is_charging_committed(&self) -> bool {
         match self.phase {
-            FlightPhase::Charging { elapsed, .. } => elapsed >= TAP_JUMP_WINDOW,
+            FlightPhase::Charging { elapsed, .. } => elapsed >= self.config.tap_jump_window,
             _ => false,
         }
     }
@@ -173,7 +216,7 @@ impl FlightState {
                     peak_fall_speed: 0.,
                     from_flight: false,
                 };
-                tick.jump_vy = Some(JUMP_SPEED);
+                tick.jump_vy = Some(self.config.jump_speed);
             }
             SpaceState::JustPressed => {
                 self.phase = FlightPhase::Charging {
@@ -193,6 +236,7 @@ impl FlightState {
         mut pulses: u8,
         tick: &mut FlightTick,
     ) {
+        let cfg = self.config;
         if !input.grounded {
             self.phase = FlightPhase::Falling {
                 peak_fall_speed: 0.,
@@ -201,11 +245,11 @@ impl FlightState {
             return;
         }
         if !input.space.held() {
-            let vy = if elapsed < TAP_JUMP_WINDOW {
-                JUMP_SPEED
+            let vy = if elapsed < cfg.tap_jump_window {
+                cfg.jump_speed
             } else {
-                let u = smoothstep(TAP_JUMP_WINDOW, FLIGHT_CHARGE_TIME, elapsed);
-                JUMP_SPEED + 6.8 * u
+                let u = smoothstep(cfg.tap_jump_window, cfg.charge_time, elapsed);
+                cfg.jump_speed + 6.8 * u
             };
             self.phase = FlightPhase::Falling {
                 peak_fall_speed: 0.,
@@ -214,43 +258,44 @@ impl FlightState {
             tick.jump_vy = Some(vy);
             return;
         }
-        let was_committed = elapsed >= TAP_JUMP_WINDOW;
+        let was_committed = elapsed >= cfg.tap_jump_window;
         elapsed += dt;
-        if !was_committed && elapsed >= TAP_JUMP_WINDOW {
+        if !was_committed && elapsed >= cfg.tap_jump_window {
             tick.charge_started = true;
         }
-        let next_pulse = if elapsed >= FLIGHT_CHARGE_TIME * 0.76 {
+        let next_pulse = if elapsed >= cfg.charge_time * 0.76 {
             2
         } else {
-            u8::from(elapsed >= FLIGHT_CHARGE_TIME * 0.44)
+            u8::from(elapsed >= cfg.charge_time * 0.44)
         };
         if next_pulse > pulses {
             pulses = next_pulse;
             tick.charge_pulse = true;
         }
-        if elapsed >= FLIGHT_CHARGE_TIME {
+        if elapsed >= cfg.charge_time {
             self.phase = FlightPhase::Takeoff {
-                timer: TAKEOFF_DURATION,
+                timer: cfg.takeoff_duration,
             };
-            self.velocity = Vec3::new(0., TAKEOFF_SPEED, 0.);
+            self.velocity = Vec3::new(0., cfg.takeoff_speed, 0.);
             tick.takeoff_boom = true;
             tick.override_vel = Some(self.velocity);
         } else {
             self.phase = FlightPhase::Charging { elapsed, pulses };
-            if elapsed >= TAP_JUMP_WINDOW {
+            if elapsed >= cfg.tap_jump_window {
                 tick.override_vel = Some(Vec3::new(0., -1., 0.));
             }
         }
     }
 
     fn step_takeoff(&mut self, dt: f32, input: FlightInput, mut timer: f32, tick: &mut FlightTick) {
+        let cfg = self.config;
         timer -= dt;
-        let u = 1. - (timer / TAKEOFF_DURATION).clamp(0., 1.);
-        let climb = TAKEOFF_SPEED * (1. - 0.55 * u);
+        let u = 1. - (timer / cfg.takeoff_duration).clamp(0., 1.);
+        let climb = cfg.takeoff_speed * (1. - 0.55 * u);
         let steer = input.look_forward.with_y(0.).normalize_or_zero() * (-input.move_axes.z * 6.0)
             + input.look_right.with_y(0.).normalize_or_zero() * (input.move_axes.x * 5.0);
         self.velocity = Vec3::new(steer.x, climb, steer.z);
-        if input.altitude >= FLIGHT_ALTITUDE_MAX && self.velocity.y > 0. {
+        if input.altitude >= cfg.altitude_max && self.velocity.y > 0. {
             self.velocity.y = 0.;
         }
         tick.override_vel = Some(self.velocity);
@@ -270,6 +315,7 @@ impl FlightState {
     }
 
     fn step_flying(&mut self, dt: f32, input: FlightInput, mut bank: f32, tick: &mut FlightTick) {
+        let cfg = self.config;
         if !input.space.held() {
             self.phase = FlightPhase::Falling {
                 peak_fall_speed: (-self.velocity.y).max(0.),
@@ -281,15 +327,15 @@ impl FlightState {
         let right = input.look_right.try_normalize().unwrap_or(Vec3::X);
         let raw_dir = forward * -input.move_axes.z + right * input.move_axes.x;
         let max_speed = if input.boost_held {
-            FLIGHT_BOOST_SPEED
+            cfg.boost_speed
         } else {
-            FLIGHT_CRUISE_SPEED
+            cfg.cruise_speed
         };
         let mut target = raw_dir.normalize_or_zero() * max_speed;
         if raw_dir.length_squared() < 0.01 && input.altitude < 2.2 {
             target.y = 2.4;
         }
-        if input.altitude >= FLIGHT_ALTITUDE_MAX && target.y > 0. {
+        if input.altitude >= cfg.altitude_max && target.y > 0. {
             target.y = 0.;
         }
         let accel = if input.boost_held { 34. } else { 24. };
@@ -316,7 +362,7 @@ impl FlightState {
             if from_flight || peak_fall_speed > 10.5 {
                 let heavy = peak_fall_speed > 13.5;
                 self.phase = FlightPhase::Landing {
-                    timer: LANDING_DURATION,
+                    timer: self.config.landing_duration,
                     heavy,
                 };
                 self.velocity = Vec3::ZERO;
@@ -378,37 +424,4 @@ impl FlightState {
         }
         tick
     }
-}
-
-/// Radial blast `(linear_vel, angular_vel)` for sonic-boom takeoff and heavy superhero landings.
-#[must_use]
-pub fn radial_knockback(
-    origin: Vec3,
-    target: Vec3,
-    radius: f32,
-    force: f32,
-    lift: f32,
-) -> Option<(Vec3, Vec3)> {
-    let delta = (target - origin).with_y(0.);
-    let dist = delta.length();
-    if dist > radius {
-        return None;
-    }
-    let falloff = (1. - dist / radius).clamp(0.25, 1.);
-    let dir = delta.try_normalize().unwrap_or(Vec3::Z);
-    let linear = dir * (force * falloff) + Vec3::Y * (lift * falloff);
-    let angular = Vec3::Y.cross(dir) * (9.5 * falloff) + Vec3::Y * (3.2 * falloff);
-    Some((linear, angular))
-}
-
-/// Directional blitz `(linear_vel, angular_vel)` when the flying hero plows into a monster.
-#[must_use]
-pub fn blitz_knockback(hero_pos: Vec3, hero_vel: Vec3, target_pos: Vec3) -> (Vec3, Vec3) {
-    let speed = hero_vel.length().max(12.);
-    let forward = hero_vel.try_normalize().unwrap_or(Vec3::NEG_Z);
-    let side = (target_pos - hero_pos).with_y(0.).normalize_or_zero();
-    let dir = (forward * 0.72 + side * 0.55).normalize_or_zero();
-    let linear = dir * (speed * 0.85 + 8.0) + Vec3::Y * 7.5;
-    let angular = Vec3::Y.cross(dir) * 11.0 + Vec3::Y * 4.5;
-    (linear, angular)
 }

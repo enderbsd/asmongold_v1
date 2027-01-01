@@ -1,4 +1,4 @@
-//! Keyboard and mouse input state for player look, movement, camera toggle, and combat actions.
+//! Unified hardware keyboard/mouse input mapped to hardware-agnostic player controls.
 
 use crate::schedule::MatchState;
 use bevy::{
@@ -14,9 +14,19 @@ impl Actions {
     const JUMP: u8 = 1 << 0;
     const DASH: u8 = 1 << 1;
     const LMB_PRESS: u8 = 1 << 2;
+    const SPACE_HELD: u8 = 1 << 3;
+    const BOOST_HELD: u8 = 1 << 4;
 
     fn set(&mut self, bit: u8) {
         self.0 |= bit;
+    }
+
+    fn set_flag(&mut self, bit: u8, active: bool) {
+        if active {
+            self.0 |= bit;
+        } else {
+            self.0 &= !bit;
+        }
     }
 
     fn take(&mut self, bit: u8) -> bool {
@@ -36,11 +46,22 @@ impl Actions {
     pub fn take_lmb(&mut self) -> bool {
         self.take(Self::LMB_PRESS)
     }
+
+    #[must_use]
+    pub const fn space_held(self) -> bool {
+        (self.0 & Self::SPACE_HELD) != 0
+    }
+
+    #[must_use]
+    pub const fn boost_held(self) -> bool {
+        (self.0 & Self::BOOST_HELD) != 0
+    }
 }
 
 #[derive(Resource, Default)]
 pub struct PlayerInput {
     pub actions: Actions,
+    pub move_axes: Vec3,
     pub yaw: f32,
     pub pitch: f32,
     pub first_person: bool,
@@ -56,6 +77,7 @@ impl PlayerInput {
     pub fn reset_view(&mut self) {
         self.yaw = 0.;
         self.pitch = 0.;
+        self.move_axes = Vec3::ZERO;
         self.actions = Actions::default();
     }
 }
@@ -77,6 +99,7 @@ pub fn read_controls(
         match_state.active = false;
         clock.pause();
         input.actions = Actions::default();
+        input.move_axes = Vec3::ZERO;
         cursor.visible = true;
         cursor.grab_mode = CursorGrabMode::None;
         return;
@@ -92,6 +115,7 @@ pub fn read_controls(
     }
     if sequence.into_inner().active.is_some() {
         input.actions = Actions::default();
+        input.move_axes = Vec3::ZERO;
         return;
     }
     if keys.just_pressed(KeyCode::KeyV) {
@@ -102,6 +126,18 @@ pub fn read_controls(
     }
     input.yaw -= motion.delta.x * 0.0023;
     input.pitch = (input.pitch - motion.delta.y * 0.0023).clamp(-1.18, 1.18);
+    let axis = |a, b| f32::from(u8::from(keys.pressed(a))) - f32::from(u8::from(keys.pressed(b)));
+    input.move_axes = Vec3::new(
+        axis(KeyCode::KeyD, KeyCode::KeyA),
+        0.,
+        axis(KeyCode::KeyS, KeyCode::KeyW),
+    );
+    input
+        .actions
+        .set_flag(Actions::SPACE_HELD, keys.pressed(KeyCode::Space));
+    input
+        .actions
+        .set_flag(Actions::BOOST_HELD, keys.pressed(KeyCode::ShiftLeft));
     if keys.just_pressed(KeyCode::Space) {
         input.actions.set(Actions::JUMP);
     }

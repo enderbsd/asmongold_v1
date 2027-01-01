@@ -1,21 +1,43 @@
-//! Steer the living crowd toward the player and handle flight knockback physics.
-use super::{BlastMonsters, Monster, MonsterState};
+//! Steer the living crowd toward the player and handle event-driven flight knockback physics.
+use super::{Monster, MonsterState};
 use crate::{
-    arena::SAND,
-    audio::{PlaySfx, Sfx},
-    player::{CameraKick, Player, PlayerMotion},
+    events::{BlitzHitEvent, FlightEvent},
+    player::{Player, PlayerMotion},
     schedule::MatchState,
-    vfx::SpawnBurst,
 };
-use bevy::{ecs::system::SystemParam, prelude::*};
+use bevy::prelude::*;
 use bevy_rapier3d::prelude::*;
 use combat::{STEP, blitz_knockback, radial_knockback};
 
-#[derive(SystemParam)]
-pub struct KnockbackOutputs<'w> {
-    bursts: MessageWriter<'w, SpawnBurst>,
-    kicks: MessageWriter<'w, CameraKick>,
-    sfx: MessageWriter<'w, PlaySfx>,
+#[derive(Resource, Clone, Copy, Debug)]
+pub struct EnemyConfig {
+    pub takeoff_blast_force: f32,
+    pub takeoff_blast_lift: f32,
+    pub landing_blast_radius: f32,
+    pub landing_blast_force: f32,
+    pub landing_blast_lift: f32,
+    pub blitz_min_speed_sq: f32,
+    pub blitz_radius_xz: f32,
+    pub blitz_radius_y: f32,
+    pub blast_knocked_time: f32,
+    pub blitz_knocked_time: f32,
+}
+
+impl Default for EnemyConfig {
+    fn default() -> Self {
+        Self {
+            takeoff_blast_force: 22.0,
+            takeoff_blast_lift: 10.5,
+            landing_blast_radius: 6.2,
+            landing_blast_force: 16.5,
+            landing_blast_lift: 7.5,
+            blitz_min_speed_sq: 56.0,
+            blitz_radius_xz: 1.65,
+            blitz_radius_y: 2.05,
+            blast_knocked_time: 1.35,
+            blitz_knocked_time: 1.45,
+        }
+    }
 }
 
 type MonsterPhysics<'w, 's> = Query<
@@ -30,32 +52,48 @@ type MonsterPhysics<'w, 's> = Query<
 >;
 
 pub fn apply_flight_knockback(
-    state: Res<MatchState>,
-    motion: Res<PlayerMotion>,
+    (state, motion, config): (Res<MatchState>, Res<PlayerMotion>, Res<EnemyConfig>),
     player: Single<&Transform, (With<Player>, Without<Monster>)>,
-    mut blasts: MessageReader<BlastMonsters>,
+    mut flight_events: MessageReader<FlightEvent>,
+    mut blitz_events: MessageWriter<BlitzHitEvent>,
     mut monsters: MonsterPhysics<'_, '_>,
-    mut out: KnockbackOutputs<'_>,
 ) {
     if !state.into_inner().active {
-        blasts.clear();
+        flight_events.clear();
         return;
     }
     let motion = motion.into_inner();
+    let cfg = *config.into_inner();
     let hero = player.into_inner().translation;
-    for blast in blasts.read() {
+
+    for ev in flight_events.read() {
+        let blast = match *ev {
+            FlightEvent::TakeoffBoom { at, radius } => {
+                Some((at, radius, cfg.takeoff_blast_force, cfg.takeoff_blast_lift))
+            }
+            FlightEvent::Landed {
+                at, heavy: true, ..
+            } => Some((
+                at,
+                cfg.landing_blast_radius,
+                cfg.landing_blast_force,
+                cfg.landing_blast_lift,
+            )),
+            _ => None,
+        };
+        let Some((origin, radius, force, lift)) = blast else {
+            continue;
+        };
         for (mut m, pose, mut vel, mut axes) in &mut monsters {
             if matches!(m.state, MonsterState::BeingRipped | MonsterState::Dying) {
                 continue;
             }
-            if let Some((linear, angular)) = radial_knockback(
-                blast.origin,
-                pose.translation,
-                blast.radius,
-                blast.force,
-                blast.lift,
-            ) {
-                m.state = MonsterState::Knocked { timer: 1.35 };
+            if let Some((linear, angular)) =
+                radial_knockback(origin, pose.translation, radius, force, lift)
+            {
+                m.state = MonsterState::Knocked {
+                    timer: cfg.blast_knocked_time,
+                };
                 vel.linear = linear;
                 vel.angular = angular;
                 *axes = LockedAxes::empty();
@@ -63,39 +101,29 @@ pub fn apply_flight_knockback(
         }
     }
 
-    if !motion.flight.is_flying() || motion.speed.length_squared() < 56. {
+    if !motion.flight.is_flying() || motion.speed.length_squared() < cfg.blitz_min_speed_sq {
         return;
     }
-    let mut hit_any = false;
+    let dir = motion.speed.normalize_or_zero();
     for (mut m, pose, mut vel, mut axes) in &mut monsters {
         if m.state != MonsterState::Stalking {
             continue;
         }
         let delta = pose.translation - hero;
-        if delta.xz().length() > 1.65 || delta.y.abs() > 2.05 {
+        if delta.xz().length() > cfg.blitz_radius_xz || delta.y.abs() > cfg.blitz_radius_y {
             continue;
         }
         let (linear, angular) = blitz_knockback(hero, motion.speed, pose.translation);
-        m.state = MonsterState::Knocked { timer: 1.45 };
+        m.state = MonsterState::Knocked {
+            timer: cfg.blitz_knocked_time,
+        };
         vel.linear = linear;
         vel.angular = angular;
         *axes = LockedAxes::empty();
-        out.bursts.write(SpawnBurst {
+        blitz_events.write(BlitzHitEvent {
             at: pose.translation,
-            normal: motion.speed.normalize_or_zero(),
-            color: SAND,
-            count: 14,
-            speed: 9.0,
+            dir,
         });
-        hit_any = true;
-    }
-    if hit_any {
-        out.kicks.write(CameraKick::new(
-            -motion.speed.normalize_or_zero(),
-            0.16,
-            2.2,
-        ));
-        out.sfx.write(PlaySfx::new(Sfx::Dash, 0.78, 1.05));
     }
 }
 

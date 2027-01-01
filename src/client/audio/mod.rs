@@ -1,12 +1,16 @@
-//! Message-driven procedural combat audio plugin integrated with `menu::audio::Mixer`.
+//! Event-driven procedural combat audio plugin integrated with `menu::audio::Mixer`.
 
 mod synth;
 
 pub use synth::Sfx;
 
-use crate::schedule::RenderSet;
+use crate::{
+    events::{BlitzHitEvent, DashEvent, FlightEvent, RipEvent},
+    schedule::RenderSet,
+};
 use bevy::{
     audio::{AddAudioSource, PlaybackMode, Volume},
+    ecs::system::SystemParam,
     prelude::*,
 };
 use menu::audio::{Group, Mixer};
@@ -37,7 +41,51 @@ impl Plugin for AudioPlugin {
     fn build(&self, app: &mut App) {
         app.add_audio_source::<Effect>()
             .add_systems(Startup, synth::setup)
-            .add_systems(Update, play_sfx.in_set(RenderSet::Audio));
+            .add_systems(
+                Update,
+                (react_to_events, play_sfx).chain().in_set(RenderSet::Audio),
+            );
+    }
+}
+
+#[derive(SystemParam)]
+struct AudioEvents<'w, 's> {
+    flight: MessageReader<'w, 's, FlightEvent>,
+    dash: MessageReader<'w, 's, DashEvent>,
+    blitz: MessageReader<'w, 's, BlitzHitEvent>,
+    rip: MessageReader<'w, 's, RipEvent>,
+}
+
+fn react_to_events(mut events: AudioEvents<'_, '_>, mut sfx: MessageWriter<PlaySfx>) {
+    for ev in events.flight.read() {
+        match *ev {
+            FlightEvent::ChargeStarted { .. } => sfx.write(PlaySfx::new(Sfx::Charge, 0.86, 0.88)),
+            FlightEvent::ChargePulse { progress, .. } => {
+                sfx.write(PlaySfx::new(Sfx::Charge, 0.96 + 0.34 * progress, 0.96))
+            }
+            FlightEvent::TakeoffBoom { .. } => sfx.write(PlaySfx::new(Sfx::Boom, 0.92, 1.25)),
+            FlightEvent::Landed { heavy, .. } => sfx.write(PlaySfx::new(
+                Sfx::Land,
+                if heavy { 0.82 } else { 1.04 },
+                if heavy { 1.15 } else { 0.82 },
+            )),
+        };
+    }
+    for _ in events.dash.read() {
+        sfx.write(PlaySfx::new(Sfx::Dash, 0.96, 0.92));
+    }
+    if events.blitz.read().count() > 0 {
+        sfx.write(PlaySfx::new(Sfx::Dash, 0.78, 1.05));
+    }
+    for ev in events.rip.read() {
+        let cue = match *ev {
+            RipEvent::Grabbed => PlaySfx::new(Sfx::Grab, 0.94, 1.),
+            RipEvent::Struggled => PlaySfx::new(Sfx::Strain, 1., 0.8),
+            RipEvent::Snapped { .. } => PlaySfx::new(Sfx::Rip, 0.88, 1.12),
+            RipEvent::Impact { kind, .. } => PlaySfx::new(Sfx::Strike(kind), 1., 1.25),
+            RipEvent::ArmReleased => PlaySfx::new(Sfx::Release, 1.15, 0.58),
+        };
+        sfx.write(cue);
     }
 }
 

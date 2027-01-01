@@ -1,17 +1,17 @@
-//! Player domain plugin: hero capsule, input, locomotion, unified FP/TP camera, and rig animation.
+//! Player domain plugin: hero capsule, input, locomotion, unified FP/TP camera, and rig.
 
 pub mod camera;
 pub mod input;
 pub mod locomotion;
 mod rig;
 
-pub use camera::{CameraKick, CameraRig};
+pub use camera::CameraRig;
 pub use input::PlayerInput;
-pub use locomotion::PlayerMotion;
+pub use locomotion::{MovementConfig, PlayerMotion};
 
 use crate::{
     physics::{GROUP_MONSTER, GROUP_PLAYER, GROUP_WORLD},
-    schedule::{RenderSet, ResetArena, SimSet, fighting},
+    schedule::{InputSet, RenderSet, ResetArena, SimSet, fighting},
 };
 use bevy::prelude::*;
 use bevy_rapier3d::prelude::*;
@@ -28,16 +28,17 @@ pub struct PlayerPlugin;
 impl Plugin for PlayerPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<PlayerInput>()
+            .init_resource::<MovementConfig>()
             .init_resource::<PlayerMotion>()
+            .init_resource::<camera::CameraConfig>()
             .init_resource::<CameraRig>()
-            .add_message::<CameraKick>()
             .add_systems(Startup, spawn_player)
             .add_systems(PostStartup, rig::spawn_hero_rig)
             .add_systems(
                 RunFixedMainLoop,
                 input::read_controls
                     .run_if(fighting)
-                    .in_set(RunFixedMainLoopSystems::BeforeFixedMainLoop),
+                    .in_set(InputSet::ReadControls),
             )
             .add_systems(
                 FixedUpdate,

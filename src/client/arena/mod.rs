@@ -1,14 +1,11 @@
-//! Desert arena plugin: shared procedural asset kit, environment, sunlight, and world camera.
+//! Desert arena plugin: environment geometry, sunlight, fog, and world camera.
 
 pub mod field;
-pub mod kit;
 
-pub use kit::{
-    BLUE, EYE_GOLD, ICHOR, INK, Kit, LIGHT, MONSTER_PALETTES, OFFWHITE, SAND, SOCKET_DARK, STEEL,
-    TERRACOTTA, YELLOW, color,
+use crate::{
+    kit::{Kit, color},
+    schedule::WorldCamera,
 };
-
-use crate::schedule::WorldCamera;
 use bevy::{core_pipeline::tonemapping::Tonemapping, prelude::*};
 
 pub struct ArenaPlugin;

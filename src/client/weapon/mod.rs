@@ -3,10 +3,7 @@ mod choreography;
 mod rip;
 mod targeting;
 
-use crate::{
-    enemy::Monster,
-    schedule::{RenderSet, ResetArena, SimSet, fighting},
-};
+use crate::schedule::{RenderSet, ResetArena, SimSet, fighting};
 use bevy::prelude::*;
 use combat::{FinisherDeck, HZ};
 pub use rip::Action;
@@ -56,17 +53,9 @@ fn expire(mut commands: Commands, mut objects: Query<(Entity, &mut Lifetime)>) {
     }
 }
 
-fn reset(
-    mut commands: Commands,
-    mut events: MessageReader<ResetArena>,
-    mut state: ResMut<RipState>,
-    props: Query<Entity, (With<Detached>, Without<Monster>)>,
-) {
+fn reset(mut events: MessageReader<ResetArena>, mut state: ResMut<RipState>) {
     if events.read().count() == 0 {
         return;
-    }
-    for entity in &props {
-        commands.entity(entity).despawn();
     }
     *state = RipState::default();
 }
