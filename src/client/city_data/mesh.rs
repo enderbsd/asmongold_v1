@@ -1,10 +1,13 @@
 //! Ear-clipping triangulation, Douglas-Peucker simplification, and merged chunk mesh generation.
 
-use crate::{Building, CityChunk, CityMap};
+mod details;
+pub use details::build_detail_mesh;
+
+use crate::{Building, CityChunk};
 use bevy_math::Vec2;
 
-const BAY_WIDTH_M: f32 = 12.8;
-const FLOOR_HEIGHT_M: f32 = 14.4;
+const BAY_WIDTH_M: f32 = 3.2;
+const FLOOR_HEIGHT_M: f32 = 3.6;
 
 /// Eight architectural NYC facade base colors indexed by `Building::style`.
 const PALETTE: [[f32; 3]; 8] = [
@@ -67,6 +70,8 @@ impl ChunkMesh {
 #[derive(Clone, Debug, Default)]
 pub struct ChunkMeshes {
     pub walls: ChunkMesh,
+    /// UV1 holds the architectural style and a stable random stream per wall.
+    pub wall_parameters: Vec<[f32; 2]>,
     pub roofs: ChunkMesh,
 }
 
@@ -289,7 +294,7 @@ fn append_building(building: &Building, seed: usize, out: &mut ChunkMeshes) {
     ];
 
     // Extrude outward-facing wall quads with real-world meter UVs.
-    let v_top = (h / FLOOR_HEIGHT_M).max(0.5);
+    let v_top = (h / FLOOR_HEIGHT_M).round().max(1.0);
     for i in 0..n {
         let p0 = ring[i];
         let p1 = ring[(i + 1) % n];
@@ -301,7 +306,13 @@ fn append_building(building: &Building, seed: usize, out: &mut ChunkMeshes) {
         // Outward normal for +Y-wound polygon: d × (+Y) = (-dz, 0, dx) normalized.
         let nx = -edge.y / len;
         let nz = edge.x / len;
-        let u_end = (len / BAY_WIDTH_M).max(0.5);
+        let u_end = (len / BAY_WIDTH_M).round().max(1.0);
+        let stream = u16::try_from(
+            ((seed ^ (seed >> 12)).wrapping_mul(4051) ^ i.wrapping_mul(7919)) & 0xffff,
+        )
+        .expect("masked to 16 bits");
+        out.wall_parameters
+            .extend([[f32::from(building.style), f32::from(stream)]; 4]);
         out.walls.push_quad(
             [
                 [p0.x, 0., p0.y],
@@ -349,10 +360,6 @@ fn append_penthouse(b: &Building, roof_col: [f32; 4], out: &mut ChunkMesh) {
     let ph = (b.height_m * 0.045).clamp(3.2, 9.5);
     let y0 = b.height_m;
     let y1 = y0 + ph;
-    let x0 = c.x - pw * 0.5;
-    let x1 = c.x + pw * 0.5;
-    let z0 = c.y - pd * 0.5;
-    let z1 = c.y + pd * 0.5;
     let side_col = [
         roof_col[0] * 0.85,
         roof_col[1] * 0.85,
@@ -365,6 +372,20 @@ fn append_penthouse(b: &Building, roof_col: [f32; 4], out: &mut ChunkMesh) {
         (roof_col[2] * 1.08).min(1.),
         1.0,
     ];
+    box_top(out, c, Vec2::new(pw, pd), y0, y1, side_col, top_col);
+}
+
+fn box_top(
+    out: &mut ChunkMesh,
+    c: Vec2,
+    size: Vec2,
+    y0: f32,
+    y1: f32,
+    side_col: [f32; 4],
+    top_col: [f32; 4],
+) {
+    let [x0, z0] = (c - size * 0.5).to_array();
+    let [x1, z1] = (c + size * 0.5).to_array();
     let uv = [[0., 0.], [1., 0.], [1., 1.], [0., 1.]];
     out.push_quad(
         [[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]],
@@ -438,63 +459,43 @@ pub fn build_ground_mesh(rings: &[Vec<Vec2>], y: f32, color: [f32; 4]) -> ChunkM
     out
 }
 
-/// Build a single ultra-lightweight island-wide skyline mesh (AABB boxes for tall buildings >= 60 m)
-/// so distant landmarks like One WTC and Empire State are always visible across the full 21 km island.
+/// The distant layer uses the real footprint and omits low buildings and rooftop details.
+/// Matching the detailed outline prevents a silhouette jump during a chunk swap.
+///
+/// # Panics
+/// Panics if a chunk exceeds the 32-bit vertex index limit.
 #[must_use]
-pub fn build_skyline_mesh(map: &CityMap, min_height_m: f32) -> ChunkMesh {
-    let mut out = ChunkMesh::default();
-    let uv = [[0., 0.], [1., 0.], [1., 1.], [0., 1.]];
-    for (ci, chunk) in map.chunks.iter().enumerate() {
-        for (bi, b) in chunk.buildings.iter().enumerate() {
-            if b.height_m < min_height_m {
-                continue;
-            }
-            let rgb = style_color(b.style, ci * 1024 + bi);
-            let c_bot = [rgb[0] * 0.72, rgb[1] * 0.72, rgb[2] * 0.72, 1.0];
-            let c_top = [rgb[0], rgb[1], rgb[2], 1.0];
-            let inset = 0.8;
-            let (x0, x1) = (b.min.x + inset, b.max.x - inset);
-            let (z0, z1) = (b.min.y + inset, b.max.y - inset);
-            let h = b.height_m - inset;
-            if x1 - x0 < 2.0 || z1 - z0 < 2.0 || h < 2.0 {
-                continue;
-            }
-            out.push_quad(
-                [[x0, 0., z1], [x1, 0., z1], [x1, h, z1], [x0, h, z1]],
-                [0., 0., 1.],
-                uv,
-                c_bot,
-                c_top,
-            );
-            out.push_quad(
-                [[x1, 0., z0], [x0, 0., z0], [x0, h, z0], [x1, h, z0]],
-                [0., 0., -1.],
-                uv,
-                c_bot,
-                c_top,
-            );
-            out.push_quad(
-                [[x1, 0., z1], [x1, 0., z0], [x1, h, z0], [x1, h, z1]],
-                [1., 0., 0.],
-                uv,
-                c_bot,
-                c_top,
-            );
-            out.push_quad(
-                [[x0, 0., z0], [x0, 0., z1], [x0, h, z1], [x0, h, z0]],
-                [-1., 0., 0.],
-                uv,
-                c_bot,
-                c_top,
-            );
-            out.push_quad(
-                [[x0, h, z0], [x0, h, z1], [x1, h, z1], [x1, h, z0]],
-                [0., 1., 0.],
-                uv,
-                c_top,
-                c_top,
+pub fn build_skyline_mesh(chunk: &CityChunk) -> ChunkMesh {
+    let mut sky = ChunkMesh::default();
+    for (i, b) in chunk.buildings.iter().enumerate() {
+        if b.height_m < 60.0 || b.ring.len() < 3 {
+            continue;
+        }
+        let [r, g, blue] = style_color(b.style, i);
+        let tint = [r * 0.32, g * 0.36, blue * 0.41, 1.0];
+        let base = u32::try_from(sky.positions.len()).expect("chunk fits u32");
+        for &p in &b.ring {
+            sky.push_vertex([p.x, b.height_m, p.y], [0., 1., 0.], [0.; 2], tint);
+        }
+        for tri in triangulate_polygon(&b.ring) {
+            sky.indices
+                .extend(tri.map(|j| base + u32::try_from(j).expect("ring fits u32")));
+        }
+        for (&a, &end) in b.ring.iter().zip(b.ring.iter().cycle().skip(1)) {
+            let n = (end - a).normalize_or_zero();
+            sky.push_quad(
+                [
+                    [a.x, 0., a.y],
+                    [end.x, 0., end.y],
+                    [end.x, b.height_m, end.y],
+                    [a.x, b.height_m, a.y],
+                ],
+                [-n.y, 0., n.x],
+                [[0.; 2]; 4],
+                tint,
+                tint,
             );
         }
     }
-    out
+    sky
 }

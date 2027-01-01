@@ -1,5 +1,6 @@
 //! Unit tests for 1:1 scale NYC projection, ear-clipping, binary round-trip, and baked `nyc.city`.
 
+use bevy_math::Vec3;
 use city_data::{
     Building, CityChunk, CityMap, Vec2, build_chunk_meshes, mesh::triangulate_polygon,
     project_wgs84, simplify_ring,
@@ -106,4 +107,93 @@ fn baked_manhattan_contains_real_supertalls_and_open_bryant_park_spawn() {
         !map.is_inside_building(Vec2::ZERO, 2.0),
         "Bryant Park spawn origin should be clear of buildings"
     );
+}
+
+#[test]
+fn rotated_towers_keep_their_outline_and_have_whole_window_bays() {
+    let ring = simplify_ring(
+        &[
+            Vec2::new(-12., 6.),
+            Vec2::new(8., 16.),
+            Vec2::new(13., 6.),
+            Vec2::new(-7., -4.),
+        ],
+        0.0,
+    );
+    let chunk = CityChunk {
+        cx: 4,
+        cz: -8,
+        buildings: vec![
+            Building::new(86.4, 6, ring.clone()),
+            Building::new(
+                12.0,
+                1,
+                ring.iter().map(|p| *p + Vec2::splat(50.)).collect(),
+            ),
+        ],
+    };
+    let distant = city_data::build_skyline_mesh(&chunk);
+    assert!(!distant.is_empty());
+    for [x, _, z] in distant.positions {
+        assert!(
+            ring.contains(&Vec2::new(x, z)),
+            "skyline extends outside the tower"
+        );
+    }
+    let detailed = build_chunk_meshes(&chunk);
+    assert_eq!(
+        detailed.wall_parameters.len(),
+        detailed.walls.positions.len()
+    );
+    for quad in detailed.wall_parameters.as_chunks::<4>().0 {
+        assert!(
+            quad.iter()
+                .all(|v| v.map(f32::to_bits) == quad[0].map(f32::to_bits))
+        );
+    }
+    assert_ne!(detailed.wall_parameters[0], detailed.wall_parameters[4]);
+    assert_eq!(
+        detailed.wall_parameters,
+        build_chunk_meshes(&chunk).wall_parameters
+    );
+    assert!(
+        detailed
+            .walls
+            .uvs
+            .iter()
+            .flatten()
+            .all(|v| v.fract().abs() < f32::EPSILON)
+    );
+    assert!((detailed.walls.uvs[2][1] - 24.).abs() < f32::EPSILON);
+}
+
+#[test]
+fn close_detail_has_outward_faces_and_rooftop_equipment() {
+    let chunk = CityChunk {
+        cx: 0,
+        cz: 0,
+        buildings: vec![Building::new(
+            24.,
+            3,
+            vec![
+                Vec2::ZERO,
+                Vec2::new(0., 25.),
+                Vec2::new(30., 25.),
+                Vec2::new(30., 0.),
+            ],
+        )],
+    };
+    let mesh = city_data::mesh::build_detail_mesh(&chunk);
+    assert!(mesh.positions.iter().any(|p| p[1] > 25.));
+    assert!(mesh.positions.iter().any(|p| p[0] < -2. && p[1] < 0.2));
+    let (triangles, rest) = mesh.indices.as_chunks::<3>();
+    assert!(!triangles.is_empty() && rest.is_empty());
+    for tri in triangles {
+        let [a, b, c] = tri.map(|i| Vec3::from_array(mesh.positions[i as usize]));
+        let geometric_normal = (b - a).cross(c - a).normalize();
+        for &i in tri {
+            let normal = Vec3::from_array(mesh.normals[i as usize]);
+            assert!(normal.dot(geometric_normal) > 0.999);
+        }
+    }
 }

@@ -5,7 +5,7 @@ rust_test(
     name = "city_test",
     compile_data = ["//assets:nyc.city"],
     srcs = ["city_test.rs"],
-    deps = ["//src/client/city_data"],
+    deps = ["//src/client/city_data", "@crates//:bevy_math"],
 )
 
 rust_test(
@@ -63,7 +63,7 @@ rust_test(
 # Every test, cross-built for the Windows runner (.github/workflows/ci.yml); manual: //tests/... means Linux.
 platform_binaries(
     name = "windows",
-    binaries = [":" + name for name in ["combat_test", "rip_test"] + MENU_TESTS + BEVY_TESTS],
+    binaries = [":" + name for name in ["city_test", "combat_test", "rip_test"] + MENU_TESTS + BEVY_TESTS],
     platform = "//bazel:windows_x86_64",
     tags = ["manual"],
     testonly = True,

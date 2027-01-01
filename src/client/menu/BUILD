@@ -10,6 +10,7 @@ rust_library(
     crate_root = "lib.rs",
     visibility = [
         "//src/client:__pkg__",
+        "//tests/check:__pkg__",
         "//tests/unit:__pkg__",
     ],
     deps = [

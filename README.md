@@ -1,7 +1,7 @@
 # SuperMa'am · Swarm
 
-A single-player Rust and Bevy combat prototype. Eighteen aliens close in on you
-across endless flat desert. They crowd around you without attacking. Face one
+A single-player Rust and Bevy combat prototype. You start in Bryant Park and
+can fly above Manhattan. Eighteen aliens crowd around you without attacking. Face one
 and click when the reticle turns gold to rip out its chest arm. Each rip adds
 one to the counter and brings in a replacement behind you.
 
@@ -49,11 +49,28 @@ Rapier advances in 60 Hz simulation steps with four substeps. The launched alien
 and discarded arm collide only with the environment. Each disappears after
 three seconds of simulation time.
 
+## Rendering
+
+The build compiles the Slang libraries in `src/client/shaders` to WGSL and
+embeds them with the city map in the executable. The WESL entry points connect
+them to Bevy's lighting and camera data. Players need no shader compiler.
+The build rule, sampling, optical reflectance, exposure and cloud scattering
+are adapted from Hexsaga at `4680e334`.
+
+City blocks stream in as you move. Distant towers use their actual footprints,
+then swap to detailed facades as you approach. Curbs, trim and rooftop equipment
+in the nearest nine chunks are visual details. Collision uses the building shells.
+
 ## Development
 
 - `make check` runs rustfmt, Clippy and all tests, including the headless arena.
 - `make check TARGET=//tests/unit:rip_test` runs the Bevy and Rapier gameplay tests.
 - `make client-build` builds the native Linux game.
+- `WGPU_VALIDATION=1 make client-run` enables graphics API validation for debugging.
+- `make client-profile` runs the game with frame and render pass timings in the log.
+- `make client-bench` renders park and skyline views at 1920×1080 on the selected
+  GPU without a window, HUD or vsync. Each view gets 120 warmup frames followed
+  by 180 timed frames, including simulation. The log names the graphics adapter.
 - `make release-zip` cross-compiles and validates the Windows ZIP.
 - `make release-inspect ZIP=path` checks an existing Windows archive.
 - CI builds and tests on each system, one `make` target per job: `ci-linux-build`, `ci-linux-test`,

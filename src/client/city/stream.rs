@@ -1,6 +1,6 @@
 //! Progressive merged-mesh chunk streaming and 3x3 Rapier static trimesh collider ring.
 
-use super::{CityMaterials, CityWorld};
+use super::{CityMaterials, CityWorld, Surface, surface_mesh};
 use crate::{physics::GROUP_WORLD, player::Player};
 use bevy::{
     asset::RenderAssetUsages,
@@ -19,22 +19,22 @@ const CHUNKS_PER_FRAME: usize = 8;
 #[derive(Resource, Default)]
 pub struct CityStreamer {
     visuals: HashMap<(i16, i16), Vec<Entity>>,
-    colliders: HashMap<(i16, i16), Entity>,
-    cached_meshes: HashMap<(i16, i16), (Handle<Mesh>, Handle<Mesh>)>,
+    nearby: HashMap<(i16, i16), Entity>,
+    pub(super) skyline: HashMap<(i16, i16), Entity>,
     last_player_chunk: Option<(i16, i16)>,
 }
 
 #[must_use]
-pub fn to_bevy_mesh(src: &ChunkMesh) -> Mesh {
+pub fn to_bevy_mesh(src: ChunkMesh) -> Mesh {
     let mut mesh = Mesh::new(
         PrimitiveTopology::TriangleList,
-        RenderAssetUsages::default(),
+        RenderAssetUsages::RENDER_WORLD,
     );
-    mesh.insert_attribute(Mesh::ATTRIBUTE_POSITION, src.positions.clone());
-    mesh.insert_attribute(Mesh::ATTRIBUTE_NORMAL, src.normals.clone());
-    mesh.insert_attribute(Mesh::ATTRIBUTE_UV_0, src.uvs.clone());
-    mesh.insert_attribute(Mesh::ATTRIBUTE_COLOR, src.colors.clone());
-    mesh.insert_indices(Indices::U32(src.indices.clone()));
+    mesh.insert_attribute(Mesh::ATTRIBUTE_POSITION, src.positions);
+    mesh.insert_attribute(Mesh::ATTRIBUTE_NORMAL, src.normals);
+    mesh.insert_attribute(Mesh::ATTRIBUTE_UV_0, src.uvs);
+    mesh.insert_attribute(Mesh::ATTRIBUTE_COLOR, src.colors);
+    mesh.insert_indices(Indices::U32(src.indices));
     mesh
 }
 
@@ -75,28 +75,24 @@ fn spawn_chunk_visual(
     let Some(&idx) = city.chunk_index.get(&key) else {
         return;
     };
-    let (walls_handle, roofs_handle) = if let Some(cached) = streamer.cached_meshes.get(&key) {
-        cached.clone()
-    } else {
-        let built = build_chunk_meshes(&city.map.chunks[idx]);
-        let pair = (
-            meshes.add(to_bevy_mesh(&built.walls)),
-            meshes.add(to_bevy_mesh(&built.roofs)),
-        );
-        streamer.cached_meshes.insert(key, pair.clone());
-        pair
-    };
+    let built = build_chunk_meshes(&city.map.chunks[idx]);
+    let mut walls = to_bevy_mesh(built.walls);
+    walls.insert_attribute(Mesh::ATTRIBUTE_UV_1, built.wall_parameters);
+    let roofs = surface_mesh(built.roofs, Surface::Roof);
+    if let Some(&sky) = streamer.skyline.get(&key) {
+        commands.entity(sky).insert(Visibility::Hidden);
+    }
     let w = commands
         .spawn((
-            Mesh3d(walls_handle),
-            MeshMaterial3d(mats.walls.clone()),
+            Mesh3d(meshes.add(walls)),
+            MeshMaterial3d(mats.0.clone()),
             Transform::IDENTITY,
         ))
         .id();
     let r = commands
         .spawn((
-            Mesh3d(roofs_handle),
-            MeshMaterial3d(mats.roofs.clone()),
+            Mesh3d(meshes.add(roofs)),
+            MeshMaterial3d(mats.0.clone()),
             Transform::IDENTITY,
         ))
         .id();
@@ -120,12 +116,14 @@ pub fn spawn_initial_ring(
             }
         }
     }
-    sync_physics_ring(commands, city, streamer, (pcx, pcz));
+    sync_nearby(commands, meshes, mats, city, streamer, (pcx, pcz));
     streamer.last_player_chunk = Some((pcx, pcz));
 }
 
-fn sync_physics_ring(
+fn sync_nearby(
     commands: &mut Commands,
+    meshes: &mut Assets<Mesh>,
+    mats: &CityMaterials,
     city: &CityWorld,
     streamer: &mut CityStreamer,
     center: (i16, i16),
@@ -139,7 +137,7 @@ fn sync_physics_ring(
             }
         }
     }
-    streamer.colliders.retain(|key, entity| {
+    streamer.nearby.retain(|key, entity| {
         if wanted.contains(key) {
             true
         } else {
@@ -148,7 +146,7 @@ fn sync_physics_ring(
         }
     });
     for key in wanted {
-        if streamer.colliders.contains_key(&key) {
+        if streamer.nearby.contains_key(&key) {
             continue;
         }
         let Some(&idx) = city.chunk_index.get(&key) else {
@@ -156,8 +154,11 @@ fn sync_physics_ring(
         };
         let built = build_chunk_meshes(&city.map.chunks[idx]);
         if let Some(collider) = build_collider(&built.walls, &built.roofs) {
+            let detail = city_data::mesh::build_detail_mesh(&city.map.chunks[idx]);
             let entity = commands
                 .spawn((
+                    Mesh3d(meshes.add(surface_mesh(detail, Surface::Trim))),
+                    MeshMaterial3d(mats.0.clone()),
                     RigidBody::Fixed,
                     collider,
                     Transform::IDENTITY,
@@ -166,7 +167,7 @@ fn sync_physics_ring(
                     Restitution::coefficient(0.25),
                 ))
                 .id();
-            streamer.colliders.insert(key, entity);
+            streamer.nearby.insert(key, entity);
         }
     }
 }
@@ -184,17 +185,29 @@ pub fn stream_city_chunks(
     let current_chunk = chunk_coord(hero_xz);
 
     if streamer.last_player_chunk != Some(current_chunk) {
-        sync_physics_ring(&mut commands, city, &mut streamer, current_chunk);
+        sync_nearby(
+            &mut commands,
+            &mut meshes,
+            mats,
+            city,
+            &mut streamer,
+            current_chunk,
+        );
         streamer.last_player_chunk = Some(current_chunk);
     }
 
     // Despawn far visual chunks cleanly to keep GPU memory & draw calls bounded.
     let unload_sq = VISUAL_UNLOAD_M * VISUAL_UNLOAD_M;
+    let streamer = streamer.into_inner();
+    let skyline = &streamer.skyline;
     streamer.visuals.retain(|&key, entities| {
         let dist_sq = chunk_center(key.0, key.1).distance_squared(hero_xz);
         if dist_sq <= unload_sq {
             true
         } else {
+            if let Some(&sky) = skyline.get(&key) {
+                commands.entity(sky).insert(Visibility::Inherited);
+            }
             for &e in entities.iter() {
                 commands.entity(e).despawn();
             }
@@ -220,6 +233,6 @@ pub fn stream_city_chunks(
     pending.sort_by(|a, b| a.0.total_cmp(&b.0));
 
     for (_, key) in pending.into_iter().take(CHUNKS_PER_FRAME) {
-        spawn_chunk_visual(&mut commands, &mut meshes, mats, city, &mut streamer, key);
+        spawn_chunk_visual(&mut commands, &mut meshes, mats, city, streamer, key);
     }
 }

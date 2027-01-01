@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 mod audio;
 mod city;
+mod clouds;
 mod enemy;
 mod events;
 mod hud;
@@ -26,6 +27,8 @@ use vfx::VfxPlugin;
 use weapon::RipPlugin;
 
 pub use audio::{AudioPlugin, PlaySfx};
+pub use city::material::CityRenderPlugin;
+pub use clouds::CloudPlugin;
 pub use enemy::{EnemyConfig, Monster, MonsterState};
 pub use events::{BlitzHitEvent, DashEvent, FlightEvent, RipEvent};
 pub use hud::HudPlugin;

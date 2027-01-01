@@ -1,15 +1,16 @@
-//! 1:1 scale Full Manhattan plugin: embedded baked city data, procedural facades, and chunk streaming.
+//! City map, chunk streaming and procedural materials.
 
-mod facade;
+pub(crate) mod material;
 mod stream;
 
-use bevy::prelude::*;
-use city_data::{CityMap, build_ground_mesh, build_skyline_mesh};
+use bevy::{light::NotShadowCaster, prelude::*};
+use city_data::{ChunkMesh, CityMap, build_ground_mesh, build_skyline_mesh};
+use material::CityMaterial;
 use menu::Screen;
 use std::collections::HashMap;
 use stream::{CityStreamer, spawn_initial_ring, stream_city_chunks, to_bevy_mesh};
 
-const NYC_BYTES: &[u8] = include_bytes!("../../../assets/nyc.city");
+const NYC_BYTES: &[u8] = include_bytes!(env!("CITY_MAP"));
 
 #[derive(Resource)]
 pub struct CityWorld {
@@ -53,10 +54,7 @@ impl CityWorld {
 }
 
 #[derive(Resource)]
-pub struct CityMaterials {
-    pub walls: Handle<StandardMaterial>,
-    pub roofs: Handle<StandardMaterial>,
-}
+struct CityMaterials(Handle<CityMaterial>);
 
 pub struct CityPlugin;
 
@@ -70,6 +68,7 @@ impl Plugin for CityPlugin {
             .map(|(i, c)| ((c.cx, c.cz), i))
             .collect();
         app.insert_resource(CityWorld { map, chunk_index })
+            .init_resource::<Assets<CityMaterial>>()
             .init_resource::<CityStreamer>()
             .add_systems(Startup, setup_city)
             .add_systems(Update, stream_city_chunks.run_if(in_state(Screen::Playing)));
@@ -81,62 +80,50 @@ fn setup_city(
     city: Res<CityWorld>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
-    images: Option<ResMut<Assets<Image>>>,
+    mut surfaces: ResMut<Assets<CityMaterial>>,
     mut streamer: ResMut<CityStreamer>,
 ) {
-    let facade_tex = images.map(|mut imgs| imgs.add(facade::build_facade_image()));
-    let walls = materials.add(StandardMaterial {
-        base_color: Color::WHITE,
-        base_color_texture: facade_tex,
-        perceptual_roughness: 0.42,
-        metallic: 0.14,
-        ..default()
-    });
-    let roofs = materials.add(StandardMaterial {
-        base_color: Color::WHITE,
-        perceptual_roughness: 0.90,
-        ..default()
-    });
-    let ground_mat = materials.add(StandardMaterial {
-        base_color: Color::WHITE,
-        perceptual_roughness: 0.94,
-        ..default()
-    });
-    let skyline_mat = materials.add(StandardMaterial {
-        base_color: Color::WHITE,
-        perceptual_roughness: 0.55,
-        ..default()
-    });
-
-    // Manhattan island asphalt landmass and green park polygons.
-    let land_mesh = build_ground_mesh(&city.map.land_rings, 0.01, [0.22, 0.24, 0.27, 1.0]);
-    if !land_mesh.is_empty() {
-        commands.spawn((
-            Mesh3d(meshes.add(to_bevy_mesh(&land_mesh))),
-            MeshMaterial3d(ground_mat.clone()),
-            Transform::IDENTITY,
-        ));
-    }
-    let park_mesh = build_ground_mesh(&city.map.park_rings, 0.03, [0.25, 0.48, 0.24, 1.0]);
-    if !park_mesh.is_empty() {
-        commands.spawn((
-            Mesh3d(meshes.add(to_bevy_mesh(&park_mesh))),
-            MeshMaterial3d(ground_mat),
-            Transform::IDENTITY,
-        ));
+    let mats = CityMaterials(surfaces.add(CityMaterial::default()));
+    for (rings, y, color, kind) in [
+        (
+            &city.map.land_rings,
+            0.01,
+            [0.072, 0.079, 0.085, 1.0],
+            Surface::Asphalt,
+        ),
+        (
+            &city.map.park_rings,
+            0.03,
+            [0.085, 0.155, 0.042, 1.0],
+            Surface::Grass,
+        ),
+    ] {
+        let ground = build_ground_mesh(rings, y, color);
+        if !ground.is_empty() {
+            commands.spawn((
+                Mesh3d(meshes.add(surface_mesh(ground, kind))),
+                MeshMaterial3d(mats.0.clone()),
+            ));
+        }
     }
 
-    // Island-wide distant skyline silhouette (inset 0.8 m to prevent Z-fighting with detailed chunks).
-    let skyline = build_skyline_mesh(&city.map, 60.0);
-    if !skyline.is_empty() {
-        commands.spawn((
-            Mesh3d(meshes.add(to_bevy_mesh(&skyline))),
-            MeshMaterial3d(skyline_mat),
-            Transform::IDENTITY,
-        ));
+    let distant = materials.add(StandardMaterial {
+        perceptual_roughness: 0.65,
+        ..default()
+    });
+    for chunk in &city.map.chunks {
+        let sky = build_skyline_mesh(chunk);
+        if !sky.is_empty() {
+            let entity = commands
+                .spawn((
+                    Mesh3d(meshes.add(to_bevy_mesh(sky))),
+                    MeshMaterial3d(distant.clone()),
+                    NotShadowCaster,
+                ))
+                .id();
+            streamer.skyline.insert((chunk.cx, chunk.cz), entity);
+        }
     }
-
-    let mats = CityMaterials { walls, roofs };
     spawn_initial_ring(
         &mut commands,
         &mut meshes,
@@ -146,4 +133,19 @@ fn setup_city(
         Vec2::ZERO,
     );
     commands.insert_resource(mats);
+}
+
+// UV1.x values 0..7 are facade styles. The remaining values match city.slang.
+enum Surface {
+    Roof = 8,
+    Asphalt = 9,
+    Grass = 10,
+    Trim = 12,
+}
+
+fn surface_mesh(src: ChunkMesh, surface: Surface) -> Mesh {
+    let params = vec![[f32::from(surface as u8), 0.]; src.positions.len()];
+    let mut mesh = to_bevy_mesh(src);
+    mesh.insert_attribute(Mesh::ATTRIBUTE_UV_1, params);
+    mesh
 }

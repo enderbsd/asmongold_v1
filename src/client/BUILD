@@ -1,5 +1,18 @@
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library")
 load("//bazel:platform.bzl", "platform_binaries")
+load("//bazel:slang.bzl", "slang_wgsl")
+
+slang_wgsl(
+    name = "city_shader",
+    src = "shaders/city.slang",
+    srcs = ["shaders/sampling.slang", "shaders/optics.slang", "shaders/terrain_noise.slang"],
+)
+
+slang_wgsl(
+    name = "cloud_shader",
+    src = "shaders/clouds.slang",
+    srcs = ["shaders/terrain_noise.slang"],
+)
 
 rust_binary(
     name = "swarm",
@@ -13,11 +26,20 @@ rust_binary(
 
 rust_library(
     name = "gameplay",
+    rustc_env = {
+        "CITY_SHADER": "$(execpath :city_shader)",
+        "CLOUD_SHADER": "$(execpath :cloud_shader)",
+        "CITY_MAP": "$(execpath //assets:nyc.city)",
+    },
     compile_data = [
         "Cargo.toml",
         "//assets:nyc.city",
+        ":city_shader",
+        ":cloud_shader",
+        "shaders/clouds.wesl",
+        "shaders/city.wesl",
     ],
-    visibility = ["//tests/unit:__pkg__"],
+    visibility = ["//tests/check:__pkg__", "//tests/unit:__pkg__"],
     srcs = glob(
         ["**/*.rs"],
         exclude = [

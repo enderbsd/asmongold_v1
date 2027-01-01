@@ -13,7 +13,8 @@ pub mod ui;
 pub mod version;
 
 use bevy::app::AppExit;
-use bevy::camera::ClearColorConfig;
+use bevy::camera::{ClearColorConfig, Hdr};
+use bevy::core_pipeline::tonemapping::Tonemapping;
 use bevy::prelude::*;
 use bevy::window::{Monitor, MonitorSelection, PrimaryWindow, WindowMode, WindowPosition};
 use bevy_egui::{
@@ -126,6 +127,8 @@ struct InterfaceCamera;
 fn camera(mut commands: Commands) {
     commands.spawn((
         InterfaceCamera,
+        Hdr,
+        Tonemapping::None,
         Camera2d,
         Camera {
             order: 1,

@@ -1,28 +1,36 @@
 //! Manhattan sky, sunlight, river water plane, skyline atmospheric fog, and world camera.
 
-use crate::{
-    kit::{Kit, color},
-    physics::GROUP_WORLD,
-    schedule::WorldCamera,
+use crate::{city::material::CityMaterial, kit::Kit, physics::GROUP_WORLD, schedule::WorldCamera};
+use bevy::{
+    anti_alias::taa::TemporalAntiAliasing,
+    camera::{Exposure, Hdr},
+    core_pipeline::tonemapping::Tonemapping,
+    light::{
+        Atmosphere, AtmosphereEnvironmentMapLight, CascadeShadowConfigBuilder, SunDisk,
+        atmosphere::ScatteringMedium, light_consts::lux,
+    },
+    pbr::{
+        AtmosphereSettings, ScreenSpaceAmbientOcclusion, ScreenSpaceAmbientOcclusionQualityLevel,
+    },
+    post_process::bloom::Bloom,
+    prelude::*,
 };
-use bevy::{core_pipeline::tonemapping::Tonemapping, prelude::*};
 use bevy_rapier3d::prelude::*;
 
 /// Wide river/harbor ocean plane riding under the camera beneath the Manhattan island mesh.
-const WATER_SIZE: f32 = 24_000.;
+const WATER_SIZE: f32 = 110_000.;
 
 pub struct LandPlugin;
 
 impl Plugin for LandPlugin {
     fn build(&self, app: &mut App) {
-        app.insert_resource(ClearColor(Color::srgb_u8(122, 184, 224)))
+        app.init_resource::<Assets<ScatteringMedium>>()
             .insert_resource(GlobalAmbientLight {
-                color: Color::srgb_u8(205, 224, 248),
-                brightness: 520.,
+                brightness: 0.,
                 ..default()
             })
             .add_systems(Startup, build_land)
-            .add_systems(Update, follow_camera);
+            .add_systems(Update, (follow_camera, sync_atmosphere));
     }
 }
 
@@ -34,19 +42,24 @@ fn build_land(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
+    mut media: ResMut<Assets<ScatteringMedium>>,
+    mut surfaces: ResMut<Assets<CityMaterial>>,
 ) {
     let kit = Kit::new(&mut meshes, &mut materials);
-    let plane = meshes.add(Plane3d::default().mesh().size(WATER_SIZE, WATER_SIZE));
-    let water = materials.add(StandardMaterial {
-        base_color: color(0x28_5c_7f),
-        perceptual_roughness: 0.35,
-        metallic: 0.12,
-        ..default()
-    });
+    let mut plane = Plane3d::default()
+        .mesh()
+        .size(WATER_SIZE, WATER_SIZE)
+        .build();
+    let vertices = plane.count_vertices();
+    plane.insert_attribute(Mesh::ATTRIBUTE_UV_1, vec![[11.0_f32, 0.]; vertices]);
+    plane.insert_attribute(
+        Mesh::ATTRIBUTE_COLOR,
+        vec![[0.009_f32, 0.035, 0.051, 1.0]; vertices],
+    );
     commands.spawn((
         Ground,
-        Mesh3d(plane),
-        MeshMaterial3d(water),
+        Mesh3d(meshes.add(plane)),
+        MeshMaterial3d(surfaces.add(CityMaterial::default())),
         Transform::from_xyz(0., -0.05, 0.),
     ));
     commands.spawn((
@@ -58,32 +71,46 @@ fn build_land(
     ));
     commands.spawn((
         DirectionalLight {
-            illuminance: 16_000.,
+            illuminance: lux::RAW_SUNLIGHT,
             shadow_maps_enabled: true,
-            color: color(0xff_f1_df),
             ..default()
         },
-        Transform::from_xyz(-120., 220., 95.).looking_at(Vec3::ZERO, Vec3::Y),
+        CascadeShadowConfigBuilder {
+            first_cascade_far_bound: 14.,
+            maximum_distance: 560.,
+            ..default()
+        }
+        .build(),
+        SunDisk::EARTH,
+        Transform::from_translation(SUN).looking_at(Vec3::ZERO, Vec3::Y),
+    ));
+    commands.spawn(Atmosphere::earth(
+        media.add(ScatteringMedium::earth(256, 256)),
     ));
     commands.spawn((
         WorldCamera,
         Camera3d::default(),
+        Hdr,
+        Exposure {
+            ev100: daylight_ev(SUN.normalize().y),
+        },
         Tonemapping::AcesFitted,
         Msaa::Off,
+        TemporalAntiAliasing::default(),
+        ScreenSpaceAmbientOcclusion {
+            quality_level: ScreenSpaceAmbientOcclusionQualityLevel::Medium,
+            ..default()
+        },
+        Bloom {
+            intensity: 0.065,
+            ..Bloom::NATURAL
+        },
         Projection::Perspective(PerspectiveProjection {
             fov: 70_f32.to_radians(),
             near: 0.06,
-            far: 12_000.,
+            far: 55_000.,
             ..default()
         }),
-        DistanceFog {
-            color: color(0xb4_d4_ea),
-            falloff: FogFalloff::Linear {
-                start: 550.,
-                end: 4_800.,
-            },
-            ..default()
-        },
     ));
     commands.insert_resource(kit);
 }
@@ -93,4 +120,40 @@ fn follow_camera(
     ground: Single<&mut Transform, With<Ground>>,
 ) {
     ground.into_inner().translation = camera.into_inner().translation.with_y(-0.05);
+}
+
+pub(crate) const SUN: Vec3 = Vec3::new(-0.8, 0.82, 0.55);
+
+// Hexsaga 4680e334, render/lighting/exposure.rs. Meter an 18% grey surface
+// illuminated by direct sunlight through the atmosphere and diffuse skylight.
+fn daylight_ev(sun_sine: f32) -> f32 {
+    let sine = sun_sine.max(12_f32.to_radians().sin());
+    let elevation = sine.asin().to_degrees();
+    let mass = (sine + 0.50572 * (6.07995 + elevation).powf(-1.6364)).recip();
+    let transmitted = (Vec3::new(0.10, 0.17, 0.33) * -mass).exp();
+    let direct = lux::RAW_SUNLIGHT * transmitted.dot(Vec3::new(0.2126, 0.7152, 0.0722)) * sine;
+    let sky = 18_000. * sine.powf(0.6);
+    let luminance = 0.18 * (direct + sky) / std::f32::consts::PI;
+    (luminance * 100. / 12.5).log2() - 1.0
+}
+
+// Bevy extracts the environment probe even for an inactive camera, but its
+// atmosphere view uniforms only exist while that camera is rendering.
+fn sync_atmosphere(
+    mut commands: Commands,
+    camera: Single<(Entity, &Camera, Has<AtmosphereSettings>), With<WorldCamera>>,
+) {
+    let (entity, camera, enabled) = camera.into_inner();
+    if camera.is_active != enabled {
+        if camera.is_active {
+            commands.entity(entity).insert((
+                AtmosphereSettings::default(),
+                AtmosphereEnvironmentMapLight::default(),
+            ));
+        } else {
+            commands
+                .entity(entity)
+                .remove::<(AtmosphereSettings, AtmosphereEnvironmentMapLight)>();
+        }
+    }
 }

@@ -384,3 +384,29 @@ fn one_long_frame_detaches_launches_and_recovers_once() {
     app.update();
     assert_eq!(app.world().resource::<MatchState>().ripped, 1);
 }
+
+#[test]
+fn environment_probe_tracks_gameplay_camera_activation() {
+    use bevy::light::AtmosphereEnvironmentMapLight;
+    use bevy::pbr::AtmosphereSettings;
+
+    let mut app = arena();
+    for screen in [Screen::Playing, Screen::Title, Screen::Playing] {
+        app.world_mut()
+            .resource_mut::<NextState<Screen>>()
+            .set(screen);
+        app.update();
+        let world = app.world_mut();
+        let (camera, probe, atmosphere) = world
+            .query_filtered::<(
+                &Camera,
+                Has<AtmosphereEnvironmentMapLight>,
+                Has<AtmosphereSettings>,
+            ), With<Camera3d>>()
+            .single(world)
+            .expect("one world camera");
+        assert_eq!(camera.is_active, screen == Screen::Playing);
+        assert_eq!(probe, camera.is_active);
+        assert_eq!(atmosphere, camera.is_active);
+    }
+}

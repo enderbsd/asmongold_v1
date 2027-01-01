@@ -13,6 +13,7 @@ path = "main.rs"
 bevy = { version = "=0.20.1", default-features = false, features = [
     "std", "bevy_audio", "async_executor", "bevy_asset", "bevy_log", "bevy_winit", "x11",
     "bevy_pbr", "bevy_core_pipeline", "bevy_render", "bevy_ui_render", "default_font", "bevy_state",
+    "bevy_anti_alias", "bevy_post_process",
 ] }
 bevy_rapier3d = { version = "=0.37.0", default-features = false, features = ["dim3"] }
 city_data = { path = "city_data" }

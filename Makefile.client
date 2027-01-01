@@ -2,7 +2,19 @@ client-build: ## build the native monster field
 	$(pinned)
 	$(call bazel-build,//src/client:swarm)
 
+# Avoid Vulkan's development validation layer in timing runs and normal play.
+# WGPU_VALIDATION=1 make client-run enables the full backend checks.
+client-run client-profile client-bench: export WGPU_VALIDATION ?= 0
+
 client-run: client-build ## launch the standalone monster field
 	@"$(BUILD_ALL_BIN)/src/client/swarm"
 
-.PHONY: client-build client-run
+client-profile: client-build ## run with frame times and Bevy render pass diagnostics
+	@SWARM_PROFILE=1 "$(BUILD_ALL_BIN)/src/client/swarm"
+
+client-bench: ## render two 1080p camera views offscreen with the selected GPU
+	$(pinned)
+	$(call bazel-build,//tests/check:render)
+	@"$(BUILD_ALL_BIN)/tests/check/render"
+
+.PHONY: client-build client-run client-profile client-bench

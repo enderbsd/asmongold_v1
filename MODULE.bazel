@@ -131,3 +131,19 @@ http_archive(
 )
 
 register_toolchains("@llvm_mingw//:toolchain")
+
+# Slang (bazel/slang.bzl) compiles the client's shaders to WGSL on the exec platform.
+http_archive(
+    name = "slang",
+    build_file_content = """
+exports_files(["bin/slangc"])
+
+filegroup(
+    name = "libs",
+    srcs = glob(["lib/**"]),
+    visibility = ["//visibility:public"],
+)
+""",
+    sha256 = "043e3a4e6ad9a22354e4eb7f4ee4738557f65c49bf6174d22b5369d45707c633",
+    urls = ["https://github.com/shader-slang/slang/releases/download/v2026.24.2/slang-2026.24.2-linux-x86_64-glibc-2.28.tar.gz"],
+)
