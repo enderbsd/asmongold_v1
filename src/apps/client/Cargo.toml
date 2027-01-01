@@ -18,5 +18,5 @@ bevy_rapier3d = { version = "=0.37.0", default-features = false, features = ["di
 bevy_math = "=0.20.1"
 
 [lib]
-name = "horde"
-path = "horde.rs"
+name = "combat"
+path = "combat.rs"

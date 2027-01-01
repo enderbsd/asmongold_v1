@@ -511,7 +511,7 @@
           "REPO_MAPPING:rules_rust+,rules_cc rules_cc+",
           "FILE:@@//Cargo.lock f3cc4e7aced7ce2e5036357f5fbe014fcf283a048b8bb22b3b7ee70587719610",
           "FILE:@@//Cargo.toml 795113e46aa3c0336bdc0e68a2c8dae6222a48db30c3210cbc19b9da1580c7d0",
-          "FILE:@@//src/apps/client/Cargo.toml 4c19c335d4e7cef0c5f97b0caf9008822be09496bdac92f6de60acd8398e151f",
+          "FILE:@@//src/apps/client/Cargo.toml b7d5ac34c4b7cba99651e555a6418d9df85be106a53a3815862db02617374ffc",
           "FILE:@@//tools/jamzip/Cargo.toml 5c24d9345c94984af951cf18f22b7976ce7faaf008a994e93167a23c1be9fc1a"
         ],
         "generatedRepoSpecs": {

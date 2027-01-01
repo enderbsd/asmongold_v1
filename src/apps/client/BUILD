@@ -4,8 +4,8 @@ load("//bazel:platform.bzl", "platform_binary")
 rust_binary(
     name = "swarm",
     compile_data = ["Cargo.toml"],
-    srcs = glob(["*.rs"], exclude = ["horde.rs"]),
-    deps = [":horde", "@crates//:bevy", "@crates//:bevy_rapier3d"],
+    srcs = glob(["*.rs"], exclude = ["combat.rs"]),
+    deps = [":combat", "@crates//:bevy", "@crates//:bevy_rapier3d"],
 )
 
 platform_binary(
@@ -23,9 +23,9 @@ genrule(
 )
 
 rust_library(
-    name = "horde",
-    srcs = ["horde.rs"],
-    crate_root = "horde.rs",
+    name = "combat",
+    srcs = ["combat.rs"],
+    crate_root = "combat.rs",
     deps = ["@crates//:bevy_math"],
     visibility = ["//tests/unit:__pkg__"],
 )

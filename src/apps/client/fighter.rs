@@ -1,7 +1,8 @@
-//! The player model and first-person gauntlets share the same punch timing.
+//! Hero body and world-space first-person gauntlets synchronized to swings and chest-arm rips.
 use super::{BLUE, Framing, INK, Kit, LIGHT, OFFWHITE, STEEL, YELLOW};
 use crate::{Player, Session};
-use bevy::{camera::visibility::RenderLayers, light::NotShadowCaster, prelude::*};
+use bevy::{light::NotShadowCaster, prelude::*};
+use combat::SwingKind;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Actor {
@@ -12,6 +13,7 @@ enum Actor {
 #[derive(Clone, Copy)]
 enum Part {
     Body,
+    Torso,
     Fist,
     Upper,
     Lower,
@@ -37,7 +39,7 @@ fn joint(c: &mut Commands, parent: Option<Entity>, actor: Actor, part: Part, sid
     entity.id()
 }
 
-fn armor(c: &mut Commands, kit: &Kit, root: Entity, suit: u32, trim: u32) {
+fn armor(c: &mut Commands, kit: &Kit, parent: Entity, suit: u32, trim: u32) {
     let mut piece = |mesh, color, pos: [f32; 3], scale: [f32; 3]| {
         c.spawn((
             kit.part(
@@ -45,14 +47,13 @@ fn armor(c: &mut Commands, kit: &Kit, root: Entity, suit: u32, trim: u32) {
                 color,
                 Transform::from_translation(pos.into()).with_scale(scale.into()),
             ),
-            ChildOf(root),
+            ChildOf(parent),
         ));
     };
     piece(&kit.stone, INK, [0., 0.16, 0.], [0.255, 0.37, 0.18]);
     piece(&kit.cube, suit, [0., 0.32, 0.], [0.49, 0.32, 0.37]);
     piece(&kit.cube, STEEL, [0., 0.03, 0.], [0.435, 0.095, 0.34]);
     piece(&kit.cube, trim, [0., 0.04, 0.17], [0.16, 0.07, 0.025]);
-    // Armored back plate with luminous power bars.
     piece(&kit.cube, INK, [0., 0.32, 0.20], [0.26, 0.31, 0.085]);
     for y in [0.26, 0.32, 0.38] {
         piece(&kit.cube, LIGHT, [0., y, 0.247], [0.155, 0.024, 0.015]);
@@ -94,26 +95,16 @@ fn armor(c: &mut Commands, kit: &Kit, root: Entity, suit: u32, trim: u32) {
 fn fist(c: &mut Commands, kit: &Kit, parent: Entity, actor: Actor, side: f32, suit: u32) {
     let fist = joint(c, Some(parent), actor, Part::Fist, side);
     for (mesh, paint, at, size) in [
-        (&kit.cube, suit, [0., 0., 0.], [0.246, 0.22, 0.248]),
+        (&kit.cube, suit, [0., 0., 0.], [0.22, 0.20, 0.22]),
         (
             &kit.stone,
             INK,
-            [-0.109 * side, -0.039, 0.024],
-            [0.075, 0.09, 0.115],
+            [-0.10 * side, -0.035, 0.02],
+            [0.07, 0.085, 0.105],
         ),
-        (
-            &kit.cube,
-            OFFWHITE,
-            [0., -0.073, 0.108],
-            [0.22, 0.16, 0.106],
-        ),
-        (&kit.cube, INK, [0., -0.096, 0.168], [0.218, 0.168, 0.054]),
-        (
-            &kit.cube,
-            OFFWHITE,
-            [0., 0.021, 0.164],
-            [0.102, 0.044, 0.036],
-        ),
+        (&kit.cube, OFFWHITE, [0., -0.065, 0.095], [0.20, 0.15, 0.10]),
+        (&kit.cube, INK, [0., -0.088, 0.15], [0.20, 0.15, 0.05]),
+        (&kit.cube, OFFWHITE, [0., 0.02, 0.145], [0.095, 0.04, 0.034]),
     ] {
         let mut e = c.spawn((
             kit.part(
@@ -124,7 +115,7 @@ fn fist(c: &mut Commands, kit: &Kit, parent: Entity, actor: Actor, side: f32, su
             ChildOf(fist),
         ));
         if actor == Actor::Hands {
-            e.insert((RenderLayers::layer(1), NotShadowCaster));
+            e.insert(NotShadowCaster);
         }
     }
     if actor == Actor::Hands {
@@ -132,37 +123,34 @@ fn fist(c: &mut Commands, kit: &Kit, parent: Entity, actor: Actor, side: f32, su
             kit.part(
                 &kit.cube,
                 STEEL,
-                Transform::from_xyz(0., -0.23, 0.30)
-                    .with_scale(Vec3::new(0.18, 0.18, 0.43))
+                Transform::from_xyz(0., -0.20, 0.27)
+                    .with_scale(Vec3::new(0.16, 0.16, 0.38))
                     .with_rotation(Quat::from_rotation_x(0.65)),
             ),
             ChildOf(fist),
-            RenderLayers::layer(1),
             NotShadowCaster,
         ));
     }
 }
 
-pub fn spawn(c: &mut Commands, kit: &Kit, overlay: Entity) {
+pub fn spawn(c: &mut Commands, kit: &Kit) {
+    let (suit, trim) = (BLUE, YELLOW);
     for actor in [Actor::Hero, Actor::Hands] {
-        let (suit, trim) = (BLUE, YELLOW);
-        let root = joint(
-            c,
-            (actor == Actor::Hands).then_some(overlay),
-            actor,
-            Part::Body,
-            0.,
-        );
-        if actor != Actor::Hands {
-            armor(c, kit, root, suit, trim);
-        }
+        let root = joint(c, None, actor, Part::Body, 0.);
+        let upper_parent = if actor == Actor::Hero {
+            let torso = joint(c, Some(root), actor, Part::Torso, 0.);
+            armor(c, kit, torso, suit, trim);
+            torso
+        } else {
+            root
+        };
         for side in [-1., 1.] {
-            fist(c, kit, root, actor, side, suit);
+            fist(c, kit, upper_parent, actor, side, suit);
             if actor == Actor::Hands {
                 continue;
             }
             for part in [Part::Upper, Part::Lower] {
-                let id = joint(c, Some(root), actor, part, side);
+                let id = joint(c, Some(upper_parent), actor, part, side);
                 c.spawn((
                     kit.part(
                         &kit.cube,
@@ -203,46 +191,119 @@ pub fn spawn(c: &mut Commands, kit: &Kit, overlay: Entity) {
 
 fn limb(a: Vec3, b: Vec3) -> Transform {
     let line = b - a;
+    let dir = line.try_normalize().unwrap_or(Vec3::Y);
     Transform::from_translation((a + b) * 0.5)
-        .with_rotation(Quat::from_rotation_arc(Vec3::Y, line.normalize()))
-        .with_scale(Vec3::new(1., line.length() + 0.063, 1.))
+        .with_rotation(Quat::from_rotation_arc(Vec3::Y, dir))
+        .with_scale(Vec3::new(1., line.length() + 0.06, 1.))
+}
+
+fn hand_target(side: f32, session: &Session, is_fp: bool) -> (Vec3, Quat) {
+    let sway = session.stride.sin() * side;
+    if let Some(rip) = session.rip {
+        let p = rip.progress;
+        let pull = 1. - p * 0.45;
+        let jitter = (p * 38.).sin() * 0.025 * side;
+        let base = if is_fp {
+            Vec3::new(
+                side * (0.16 + jitter),
+                -0.18 - 0.05 * p,
+                -0.58 - 0.24 * pull,
+            )
+        } else {
+            Vec3::new(side * (0.18 + jitter), 0.40 - 0.04 * p, -0.54 - 0.38 * pull)
+        };
+        return (base, Quat::from_rotation_y(-side * 0.25));
+    }
+
+    let pose = session.swing_pose;
+    let holding = session.held_arm.is_some();
+    if holding {
+        let two_hand = session.combo.active == Some(SwingKind::Overhead);
+        if side > 0. {
+            let offset = if is_fp {
+                Vec3::new(0., -0.20, -0.10) + pose.grip_offset * 0.72
+            } else {
+                Vec3::new(0., 0.42, 0.) + pose.grip_offset * 0.78
+            };
+            return (offset, pose.grip_rotation);
+        }
+        if two_hand {
+            let offset = if is_fp {
+                Vec3::new(-0.12, -0.26, -0.10) + pose.grip_offset * 0.68
+            } else {
+                Vec3::new(-0.12, 0.36, 0.04) + pose.grip_offset * 0.74
+            };
+            return (offset, pose.grip_rotation);
+        }
+        // Counterbalance left hand.
+        let counter = if is_fp {
+            Vec3::new(-0.34 - pose.torso_yaw * 0.14, -0.32 + 0.015 * sway, -0.44)
+        } else {
+            Vec3::new(
+                -0.38 - pose.torso_yaw * 0.18,
+                0.30 + 0.02 * sway,
+                -0.28 + pose.torso_yaw * 0.15,
+            )
+        };
+        return (counter, Quat::from_rotation_y(-0.22));
+    }
+
+    // Empty-handed guard or shove.
+    let shove = if session.combo.active == Some(SwingKind::Shove) {
+        pose.lunge
+    } else {
+        0.
+    };
+    if is_fp {
+        (
+            Vec3::new(
+                side * (0.32 - 0.14 * shove),
+                -0.29 + 0.10 * shove + 0.014 * sway,
+                -0.48 - 0.32 * shove,
+            ),
+            Quat::from_rotation_y(side * 0.22),
+        )
+    } else {
+        (
+            Vec3::new(
+                side * (0.33 - 0.14 * shove),
+                0.42 + 0.08 * shove,
+                -0.42 - 0.42 * shove,
+            ),
+            Quat::from_rotation_y(side * 0.2),
+        )
+    }
 }
 
 fn pose(joint: &Joint, session: &Session) -> Transform {
     let side = joint.side;
-    let reach = if (side < 0.) == session.horde.left {
-        session.horde.extension()
-    } else {
-        0.
-    };
     let sway = session.stride.sin() * side;
     if joint.actor == Actor::Hands {
-        return Transform::from_xyz(
-            side * (0.355 - 0.286 * reach),
-            -0.297 + 0.205 * reach + 0.012 * sway,
-            -0.54 - 0.42 * reach,
-        )
-        .with_rotation(Quat::from_rotation_y(side * 0.19))
-        .with_scale(Vec3::splat(0.78));
+        let (pos, rot) = hand_target(side, session, true);
+        return Transform::from_translation(pos)
+            .with_rotation(rot)
+            .with_scale(Vec3::splat(0.76));
+    }
+    if matches!(joint.part, Part::Torso) {
+        let rip_lean = session.rip.map_or(0., |r| -0.24 * r.progress);
+        let twist = session.swing_pose.torso_yaw;
+        let pitch = session.swing_pose.torso_pitch + rip_lean;
+        return Transform::from_rotation(Quat::from_euler(EulerRot::YXZ, twist, pitch, 0.));
     }
     let shoulder = Vec3::new(side * 0.314, 0.38, -0.04);
-    let elbow = Vec3::new(side * 0.365, 0.142 + reach * 0.29, -0.188 - 0.39 * reach);
-    let fist = Vec3::new(
-        side * (0.33 - reach * 0.24),
-        0.429 + 0.10 * reach,
-        -0.439 - 0.67 * reach,
-    );
+    let (fist_pos, fist_rot) = hand_target(side, session, false);
+    let elbow = (shoulder + fist_pos) * 0.5 + Vec3::new(side * 0.16, -0.18, 0.06);
     match joint.part {
-        Part::Fist => Transform::from_translation(fist),
+        Part::Fist => Transform::from_translation(fist_pos).with_rotation(fist_rot),
         Part::Upper => limb(shoulder, elbow),
-        Part::Lower => limb(elbow, fist),
+        Part::Lower => limb(elbow, fist_pos),
         Part::Leg => Transform::from_xyz(side * 0.159, -0.015, 0.).with_rotation(Quat::from_euler(
             EulerRot::XYZ,
-            0.29 * sway + side * 0.17,
+            0.32 * sway + side * 0.14,
             0.,
-            side * 0.1,
+            side * 0.08,
         )),
-        Part::Body => Transform::default(),
+        Part::Body | Part::Torso => Transform::default(),
     }
 }
 
@@ -254,11 +315,12 @@ pub fn animate(
     mut joints: Query<(&Joint, &mut Transform, &mut Visibility), Without<Player>>,
 ) {
     let session = session.into_inner();
+    let framing = framing.into_inner();
     let hero = session.previous.lerp(
         player.into_inner().translation,
         time.into_inner().overstep_fraction(),
     );
-    let inside = framing.into_inner().inside;
+    let inside = framing.inside;
     for (joint, mut transform, mut visibility) in &mut joints {
         if !matches!(joint.part, Part::Body) {
             *transform = pose(joint, session);
@@ -271,6 +333,8 @@ pub fn animate(
         };
         if joint.actor == Actor::Hero {
             *transform = Transform::from_translation(hero).with_rotation(session.facing());
+        } else {
+            *transform = Transform::from_translation(framing.eye).with_rotation(framing.camera_rot);
         }
     }
 }

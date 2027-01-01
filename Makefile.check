@@ -1,4 +1,4 @@
-check: ## TARGET=//tests/unit:horde_test FILTER=name
+check: ## TARGET=//tests/unit:combat_test FILTER=name
 	$(pinned)
 	$(fmt)
 	$(call bazel,$(BUILD_ALL_OUTPUT_BASE),test,$(or $(TARGET),//tests/... //src/apps/client:swarm //tools/...)$(if $(FILTER), --test_arg=$(FILTER)))

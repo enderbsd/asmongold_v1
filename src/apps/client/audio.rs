@@ -1,15 +1,26 @@
-//! Short, mono gauntlet swings and impact effects. No external assets.
+//! Procedural zero-asset combat audio bank with pitch and volume modulation.
 use bevy::{
-    audio::{ChannelCount, SampleRate, Source},
+    audio::{ChannelCount, PlaybackMode, SampleRate, Source, Volume},
     prelude::*,
     reflect::TypePath,
 };
-use std::{sync::Arc, time::Duration};
+use std::{
+    sync::{
+        Arc,
+        atomic::{AtomicU32, Ordering},
+    },
+    time::Duration,
+};
 
 #[derive(Resource)]
 pub struct Sounds {
-    pub swing: Handle<Effect>,
+    pub whoosh: Handle<Effect>,
+    pub grab: Handle<Effect>,
+    pub rip: Handle<Effect>,
     pub hit: Handle<Effect>,
+    pub domino: Handle<Effect>,
+    pub throw: Handle<Effect>,
+    pub dash: Handle<Effect>,
 }
 
 #[derive(Asset, TypePath)]
@@ -41,7 +52,7 @@ impl Source for Samples {
         SampleRate::new(24_000).expect("nonzero sample rate")
     }
     fn total_duration(&self) -> Option<Duration> {
-        Some(Duration::from_millis(400))
+        Some(Duration::from_millis(420))
     }
 }
 
@@ -56,29 +67,102 @@ impl Decodable for Effect {
     }
 }
 
-pub fn setup(mut commands: Commands, mut assets: ResMut<Assets<Effect>>) {
-    let mut seed = 71_u16;
+#[derive(Clone, Copy)]
+enum Kind {
+    Whoosh,
+    Grab,
+    Rip,
+    Hit,
+    Domino,
+    Throw,
+    Dash,
+}
+
+fn synth(kind: Kind, seed_start: u16) -> Arc<[f32]> {
+    let mut seed = seed_start;
     let mut low = 0.;
-    let mut sample = |hit| {
-        let data = (0..9600_u16)
-            .map(|i| {
-                let t = f32::from(i) / 24000.;
-                let phase = t * std::f32::consts::TAU;
-                seed = seed.wrapping_mul(25173).wrapping_add(13849);
-                let noise = f32::from(seed) / 32768. - 1.;
-                low += (noise - low) * 0.14;
-                if hit {
-                    let thump = (phase * (112. - 135. * t)).sin();
-                    (0.46 * thump + 0.65 * low) * (-22. * t).exp()
-                } else {
-                    low * 0.48 * (-180. * (t - 0.10).powi(2)).exp()
+    let mut mid = 0.;
+    (0..10_080_u16)
+        .map(|i| {
+            let t = f32::from(i) / 24_000.;
+            let phase = t * std::f32::consts::TAU;
+            seed = seed.wrapping_mul(25_173).wrapping_add(13_849);
+            let noise = f32::from(seed) / 32_768. - 1.;
+            low += (noise - low) * 0.11;
+            mid += (noise - mid) * 0.28;
+            match kind {
+                Kind::Whoosh => {
+                    let env = (-95. * (t - 0.12).powi(2)).exp();
+                    let tone = (phase * (145. - 110. * t)).sin() * 0.18;
+                    (low * 0.72 + tone) * env
                 }
-            })
-            .collect();
-        assets.add(Effect(data))
-    };
+                Kind::Grab => {
+                    let env = (-38. * t).exp();
+                    let thud = (phase * (180. - 240. * t)).sin();
+                    (0.55 * thud + 0.45 * mid) * env * 0.85
+                }
+                Kind::Rip => {
+                    // Elastic stretch crunch + resonant wet snap!
+                    let tear = mid * 0.55 * (-14. * t).exp();
+                    let pop = (phase * (95. + 320. * (-22. * t).exp())).sin() * (-18. * t).exp();
+                    let sub = (phase * (68. - 40. * t)).sin() * (-12. * t).exp();
+                    (0.52 * pop + 0.42 * sub + 0.48 * tear).clamp(-0.98, 0.98)
+                }
+                Kind::Hit => {
+                    let sub = (phase * (105. - 140. * t)).sin() * (-19. * t).exp();
+                    let crack = mid * 0.72 * (-36. * t).exp();
+                    let body = low * 0.65 * (-15. * t).exp();
+                    (0.56 * sub + 0.50 * crack + 0.40 * body).clamp(-0.98, 0.98)
+                }
+                Kind::Domino => {
+                    let sub = (phase * (78. - 60. * t)).sin() * (-14. * t).exp();
+                    let rumble = low * 0.75 * (-12. * t).exp();
+                    (0.55 * sub + 0.55 * rumble).clamp(-0.95, 0.95)
+                }
+                Kind::Throw => {
+                    let env = (-130. * (t - 0.08).powi(2)).exp();
+                    let whip = (phase * (260. - 320. * t)).sin() * 0.25;
+                    (mid * 0.58 + whip) * env
+                }
+                Kind::Dash => {
+                    let env = (-160. * (t - 0.06).powi(2)).exp();
+                    (mid * 0.45 + low * 0.35) * env
+                }
+            }
+        })
+        .collect()
+}
+
+pub fn setup(mut commands: Commands, mut assets: ResMut<Assets<Effect>>) {
     commands.insert_resource(Sounds {
-        swing: sample(false),
-        hit: sample(true),
+        whoosh: assets.add(Effect(synth(Kind::Whoosh, 71))),
+        grab: assets.add(Effect(synth(Kind::Grab, 193))),
+        rip: assets.add(Effect(synth(Kind::Rip, 317))),
+        hit: assets.add(Effect(synth(Kind::Hit, 509))),
+        domino: assets.add(Effect(synth(Kind::Domino, 733))),
+        throw: assets.add(Effect(synth(Kind::Throw, 911))),
+        dash: assets.add(Effect(synth(Kind::Dash, 1087))),
     });
+}
+
+static PITCH_TICK: AtomicU32 = AtomicU32::new(0);
+
+pub fn play_varied(commands: &mut Commands, effect: &Handle<Effect>, base_pitch: f32, volume: f32) {
+    let n = PITCH_TICK.fetch_add(1, Ordering::Relaxed);
+    let jitter = match n % 5 {
+        0 => -0.06,
+        1 => 0.04,
+        2 => -0.02,
+        3 => 0.07,
+        _ => 0.01,
+    };
+    commands.spawn((
+        AudioPlayer(effect.clone()),
+        PlaybackSettings {
+            mode: PlaybackMode::Despawn,
+            speed: (base_pitch + jitter).clamp(0.65, 1.45),
+            volume: Volume::Linear(volume.clamp(0.1, 1.3)),
+            ..default()
+        },
+    ));
 }
