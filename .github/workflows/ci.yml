@@ -1,3 +1,7 @@
+# Builds the game for each system it runs on, then tests each there: a build and a test stage per system (Makefile.ci).
+# - Linux: everything make check tests, built with clippy and rustfmt; its tests then run from the build's binaries.
+# - Windows: the tests cross-built on Linux beside the release ZIP; they run on a Windows runner.
+# A v* tag then ships the exact ZIP the Windows build made, once every test passes.
 name: ci
 
 on:
@@ -7,35 +11,77 @@ on:
   pull_request:
 
 jobs:
-  build:
+  linux-build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0 # git describe names the itch.io version
       - uses: cachix/install-nix-action@v32
       # Bazel's action outputs only: its toolchain downloads (LLVM alone unpacks to ~5 GB) are cheaper to fetch.
       - uses: actions/cache@v6
         with:
           path: ~/.cache/asmongold-bazel/disk
-          key: bazel-disk-${{ github.sha }}
-          restore-keys: bazel-disk-
-      - run: make ci
+          key: bazel-disk-linux-${{ github.sha }}
+          restore-keys: bazel-disk-linux-
+      - run: make ci-linux-build
+      - uses: actions/upload-artifact@v7
+        with:
+          name: linux-bin
+          path: dist/linux
+          if-no-files-found: error
+
+  windows-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: cachix/install-nix-action@v32
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cache/asmongold-bazel/disk
+          key: bazel-disk-windows-${{ github.sha }}
+          restore-keys: bazel-disk-windows-
+      - run: make ci-windows-build
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows-bin
+          path: dist/windows
+          if-no-files-found: error
       - uses: actions/upload-artifact@v7
         with:
           name: swarm-zip
           path: dist/swarm.zip
           if-no-files-found: error
 
-  # A v* tag ships the exact zip the build job checked.
+  linux-test:
+    needs: linux-build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: cachix/install-nix-action@v32
+      - uses: actions/download-artifact@v8
+        with:
+          name: linux-bin
+          path: dist/linux
+      - run: make ci-linux-test
+
+  # No make or Nix on Windows: the suite the Windows build staged runs the tests.
+  windows-test:
+    needs: windows-build
+    runs-on: windows-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: windows-bin
+          path: dist/windows
+      - run: dist\windows\bin\suite.exe dist\windows\tests
+
   publish:
-    needs: build
+    needs: [linux-test, windows-test]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 0
+          fetch-depth: 0 # git describe names the itch.io version
       - uses: cachix/install-nix-action@v32
       - uses: actions/download-artifact@v8
         with:

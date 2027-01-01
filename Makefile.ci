@@ -1,0 +1,33 @@
+# CI's stages (.github/workflows/ci.yml): each system's build, then its tests run from what the build staged in dist/.
+LINUX_BIN := dist/linux
+WINDOWS_BIN := dist/windows
+comma := ,
+
+# Copies what targets $(1) build in _build_all (their default outputs, not clippy's or rustfmt's) into $(2), afresh.
+define stage
+	@rm -rf $(2) && mkdir -p $(2)
+	@root=$$(bazel --output_base=$(BUILD_ALL_OUTPUT_BASE) info execution_root 2>/dev/null); \
+	$(call bazel,$(BUILD_ALL_OUTPUT_BASE),cquery,'$(1)' --noannounce_rc --noshow_progress --ui_event_filters=-info --output=starlark \
+		--starlark:expr='"\n".join([f.path for f in target.files.to_list()])') | \
+	while read -r file; do install -m 755 "$$root/$$file" $(2)/; done
+endef
+
+ci-linux-build: ## what check tests, built with clippy and rustfmt; the tests, client and suite into dist/linux
+	$(pinned)
+	$(call bazel-build,$(CHECKED))
+	$(call stage,config(tests(//tests/...)$(comma) target),$(LINUX_BIN)/tests)
+	$(call stage,//src/client:swarm + //tools/suite,$(LINUX_BIN)/bin)
+
+# upload-artifact drops file modes.
+ci-linux-test: ## every test ci-linux-build staged, run by suite
+	chmod +x $(LINUX_BIN)/bin/* $(LINUX_BIN)/tests/*
+	$(LINUX_BIN)/bin/suite $(LINUX_BIN)/tests
+
+ci-windows-build: release-zip ## the tests and suite cross-built into dist/windows, and the release ZIP
+	$(call bazel-build,//tests/unit:windows //tools/suite:windows)
+	$(call stage,//tests/unit:windows,$(WINDOWS_BIN)/tests)
+	$(call stage,//tools/suite:windows,$(WINDOWS_BIN)/bin)
+
+ci: ci-linux-build ci-linux-test ci-windows-build ## every CI stage but the Windows tests, which need Windows
+
+.PHONY: ci-linux-build ci-linux-test ci-windows-build ci

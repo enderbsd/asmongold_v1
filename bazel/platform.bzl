@@ -1,4 +1,4 @@
-"""platform_binary: a binary built for another platform, within one build of everything."""
+"""platform_binaries: binaries built for another platform, within one build of everything."""
 
 def _platform_transition_impl(_settings, attr):
     return {"//command_line_option:platforms": str(attr.platform)}
@@ -9,15 +9,15 @@ _platform_transition = transition(
     outputs = ["//command_line_option:platforms"],
 )
 
-def _platform_binary_impl(ctx):
-    binary = ctx.attr.binary[0][DefaultInfo].files_to_run.executable
-    return [DefaultInfo(files = depset([binary]))]
+def _platform_binaries_impl(ctx):
+    executables = [binary[DefaultInfo].files_to_run.executable for binary in ctx.attr.binaries]
+    return [DefaultInfo(files = depset(executables))]
 
-platform_binary = rule(
-    implementation = _platform_binary_impl,
-    doc = "The executable of `binary`, built for `platform`.",
+platform_binaries = rule(
+    implementation = _platform_binaries_impl,
+    doc = "The executables of `binaries`, built for `platform`.",
     attrs = {
-        "binary": attr.label(cfg = _platform_transition, mandatory = True),
+        "binaries": attr.label_list(cfg = _platform_transition, mandatory = True),
         "platform": attr.label(mandatory = True),
     },
 )

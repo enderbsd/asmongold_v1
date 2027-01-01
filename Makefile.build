@@ -36,3 +36,6 @@ pin:
 	CARGO_BAZEL_REPIN=1 $(call bazel,$(BUILD_ALL_OUTPUT_BASE),fetch,//...)
 
 .PHONY: pin
+
+# What check tests and CI's Linux build builds: every test, the client, its libraries and the tools.
+CHECKED := //tests/... //src/client:swarm //src/client:combat //src/client/menu //tools/...

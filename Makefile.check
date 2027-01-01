@@ -1,8 +1,6 @@
 check: ## TARGET=//tests/unit:combat_test FILTER=name
 	$(pinned)
 	$(fmt)
-	$(call bazel,$(BUILD_ALL_OUTPUT_BASE),test,$(or $(TARGET),//tests/... //src/client:swarm //src/client:combat //src/client/menu //tools/...)$(if $(FILTER), --test_arg=$(FILTER)))
+	$(call bazel,$(BUILD_ALL_OUTPUT_BASE),test,$(or $(TARGET),$(CHECKED))$(if $(FILTER), --test_arg=$(FILTER)))
 
-ci: check release-zip ## everything CI runs
-
-.PHONY: check ci
+.PHONY: check

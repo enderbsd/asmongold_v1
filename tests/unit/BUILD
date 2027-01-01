@@ -1,4 +1,5 @@
 load("@rules_rust//rust:defs.bzl", "rust_test")
+load("//bazel:platform.bzl", "platform_binaries")
 
 rust_test(
     name = "combat_test",
@@ -6,21 +7,28 @@ rust_test(
     deps = ["//src/client:combat"],
 )
 
+MENU_TESTS = [
+    "display_test",
+    "mixer_test",
+    "scale_test",
+    "settings_test",
+]
+
 [
     rust_test(
         name = name,
         srcs = [name + ".rs"],
         deps = ["//src/client/menu"],
     )
-    for name in [
-        "display_test",
-        "mixer_test",
-        "scale_test",
-        "settings_test",
-    ]
+    for name in MENU_TESTS
 ]
 
 # These read Bevy's own types: keys, vectors.
+BEVY_TESTS = [
+    "pad_test",
+    "placement_test",
+]
+
 [
     rust_test(
         name = name,
@@ -30,10 +38,7 @@ rust_test(
             "@crates//:bevy",
         ],
     )
-    for name in [
-        "pad_test",
-        "placement_test",
-    ]
+    for name in BEVY_TESTS
 ]
 
 rust_test(
@@ -46,4 +51,13 @@ rust_test(
         "@crates//:bevy",
         "@crates//:bevy_rapier3d",
     ],
+)
+
+# Every test, cross-built for the Windows runner (.github/workflows/ci.yml); manual: //tests/... means Linux.
+platform_binaries(
+    name = "windows",
+    binaries = [":" + name for name in ["combat_test", "rip_test"] + MENU_TESTS + BEVY_TESTS],
+    platform = "//bazel:windows_x86_64",
+    tags = ["manual"],
+    testonly = True,
 )

@@ -1,0 +1,10 @@
+[package]
+name = "suite"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[[bin]]
+name = "suite"
+path = "main.rs"

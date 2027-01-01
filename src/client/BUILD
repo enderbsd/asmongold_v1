@@ -1,5 +1,5 @@
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library")
-load("//bazel:platform.bzl", "platform_binary")
+load("//bazel:platform.bzl", "platform_binaries")
 
 rust_binary(
     name = "swarm",
@@ -32,9 +32,9 @@ rust_library(
     ],
 )
 
-platform_binary(
+platform_binaries(
     name = "windows",
-    binary = ":swarm",
+    binaries = [":swarm"],
     platform = "//bazel:windows_x86_64",
 )
 

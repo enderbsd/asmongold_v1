@@ -56,7 +56,9 @@ three seconds of simulation time.
 - `make client-build` builds the native Linux game.
 - `make release-zip` cross-compiles and validates the Windows ZIP.
 - `make release-inspect ZIP=path` checks an existing Windows archive.
-- `make ci` runs checks and the release build locally without uploading anything.
+- CI builds and tests on each system, one `make` target per job: `ci-linux-build`, `ci-linux-test`,
+  `ci-windows-build` (the tests cross-built, and the release ZIP), then the Windows tests on a Windows runner.
+  `make ci` runs every stage but that last one locally, without uploading anything.
 
 This is a disposable prototype. Only tooling may carry over to the jam entry, with
 reuse disclosed. Pushing a `v*` tag publishes the checked Windows build to
