@@ -4,10 +4,10 @@ pub(crate) use art::Art;
 
 use super::theme::{BUTTON_HEIGHT, FOOTER_HEIGHT, ROW_STEP};
 use super::{Overlay, about, settings, theme};
-use crate::Moves;
+use crate::Move;
 use crate::version::Version;
 
-const BELOW_PLAY: f32 = 2.0 * ROW_STEP + FOOTER_HEIGHT;
+const BELOW_PLAY: f32 = 3.0 * ROW_STEP + FOOTER_HEIGHT;
 /// The primary button's height: the panel's first row.
 const PLAY_HEIGHT: f32 = 42.0;
 /// The panel's margin within its frame, each side.
@@ -16,7 +16,8 @@ const MARGIN: f32 = 28.0;
 const SETTINGS_HEIGHT: f32 = 54.0 + settings::HEIGHT + MARGIN + FOOTER_HEIGHT;
 
 enum Choice {
-    Play,
+    Continue,
+    NewGame,
     Settings,
     About,
     Exit,
@@ -37,8 +38,8 @@ fn version_line(painter: &egui::Painter, screen: egui::Rect, version: Version) {
 pub(crate) fn window(
     ctx: &egui::Context,
     art: &mut Option<Art>,
-    (overlay, version): (&mut Overlay, Version),
-    moves: &mut Moves,
+    (overlay, version, continuable): (&mut Overlay, Version, bool),
+    moved: &mut Option<Move>,
     settings: &mut settings::Settings<'_>,
 ) {
     let art = art.get_or_insert_with(|| Art::new(ctx));
@@ -84,8 +85,15 @@ pub(crate) fn window(
                         inner.min,
                         egui::vec2(inner.width(), PLAY_HEIGHT),
                     );
-                    if theme::button(ui, play, "Play", true, true) {
-                        return Some(Choice::Play);
+                    if theme::button(ui, play, "Continue", true, continuable) {
+                        return Some(Choice::Continue);
+                    }
+                    let new_game = egui::Rect::from_min_size(
+                        play.left_bottom() + egui::vec2(0.0, ROW_STEP - BUTTON_HEIGHT),
+                        egui::vec2(inner.width(), BUTTON_HEIGHT),
+                    );
+                    if theme::button(ui, new_game, "New Game", false, true) {
+                        return Some(Choice::NewGame);
                     }
                 }
                 Overlay::Settings => page(ui, rect, "Settings", |ui| settings.show(ui)),
@@ -95,10 +103,11 @@ pub(crate) fn window(
         })
         .inner;
     match choice {
-        Some(Choice::Play) => moves.play = true,
+        Some(Choice::Continue) => *moved = Some(Move::Continue),
+        Some(Choice::NewGame) => *moved = Some(Move::NewGame),
         Some(Choice::Settings) => *overlay = Overlay::Settings,
         Some(Choice::About) => *overlay = Overlay::About,
-        Some(Choice::Exit) => moves.quit = true,
+        Some(Choice::Exit) => *moved = Some(Move::Quit),
         Some(Choice::Back) => *overlay = Overlay::None,
         None => {}
     }

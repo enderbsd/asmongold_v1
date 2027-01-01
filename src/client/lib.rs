@@ -9,6 +9,7 @@ mod kit;
 mod land;
 mod physics;
 mod player;
+mod save;
 mod schedule;
 mod vfx;
 mod weapon;
@@ -35,6 +36,7 @@ pub use hud::HudPlugin;
 pub use land::{SUN, daylight_ev};
 pub use physics::GROUP_WORLD;
 pub use player::{MovementConfig, Player, PlayerInput, PlayerMotion};
+pub use save::SavePlugin;
 pub use schedule::{ArenaScoped, MatchState};
 pub use weapon::RipState;
 

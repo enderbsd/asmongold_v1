@@ -1,14 +1,15 @@
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use bevy::log::warn;
 
-fn path() -> Option<PathBuf> {
+/// Where the game keeps `file`: beside the settings, in `SUPERMAAM_CONFIG` or the config directory.
+pub(crate) fn path(file: &str) -> Option<PathBuf> {
     let var = |name| std::env::var_os(name).filter(|value| !value.is_empty());
     let dir = var("SUPERMAAM_CONFIG")
         .map(PathBuf::from)
         .or_else(|| Some(dirs::config_dir()?.join("supermaam")))?;
-    Some(dir.join("settings"))
+    Some(dir.join(file))
 }
 
 #[must_use]
@@ -32,15 +33,21 @@ pub fn with_value(settings: &str, name: &str, value: Option<&str>) -> String {
     lines.join("\n")
 }
 
-fn read(path: &PathBuf) -> std::io::Result<String> {
+/// The file's text: empty where there is no file yet.
+pub(crate) fn read(path: &Path) -> std::io::Result<String> {
     match fs::read_to_string(path) {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(String::new()),
         read => read,
     }
 }
 
+pub(crate) fn write(path: &Path, text: &str) -> std::io::Result<()> {
+    path.parent().map_or(Ok(()), fs::create_dir_all)?;
+    fs::write(path, text)
+}
+
 pub fn get(name: &str) -> Option<String> {
-    let path = path()?;
+    let path = path("settings")?;
     match read(&path) {
         Ok(settings) => value_in(&settings, name).map(str::to_owned),
         Err(e) => {
@@ -51,15 +58,11 @@ pub fn get(name: &str) -> Option<String> {
 }
 
 pub fn keep(name: &str, value: Option<&str>) {
-    let Some(path) = path() else {
+    let Some(path) = path("settings") else {
         warn!("settings: nowhere to keep them (no HOME)");
         return;
     };
-    let kept = read(&path).and_then(|settings| {
-        path.parent()
-            .map_or(Ok(()), fs::create_dir_all)
-            .and_then(|()| fs::write(&path, with_value(&settings, name, value)))
-    });
+    let kept = read(&path).and_then(|settings| write(&path, &with_value(&settings, name, value)));
     if let Err(e) = kept {
         warn!("settings: {}: {e}", path.display());
     }

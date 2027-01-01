@@ -2,7 +2,7 @@ use super::scale::{self, Scale};
 use super::{Overlay, theme};
 use crate::audio::Mixer;
 use crate::fov::{FOV_MAX, FOV_MIN, Fov};
-use crate::{Moves, WindowView, display};
+use crate::{Move, WindowView, display};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum Tab {
@@ -174,12 +174,12 @@ impl Settings<'_> {
     }
 }
 
-/// The settings over the fight: Back to it, or Exit Game to the title screen.
+/// The settings over the fight: Save Game, Back to it, or Exit Game to the title screen.
 pub(crate) fn window(
     ctx: &egui::Context,
     overlay: &mut Overlay,
     settings: &mut Settings<'_>,
-    moves: &mut Moves,
+    moved: &mut Option<Move>,
 ) {
     if *overlay != Overlay::Settings {
         return;
@@ -187,14 +187,23 @@ pub(crate) fn window(
     let (mut open, mut back, mut exit_game) = (true, false, false);
     theme::dialog(ctx, "Settings", &mut open, WIDTH, true, |ui| {
         settings.show(ui);
-        let footer = theme::FOOTER_HEIGHT + theme::BUTTON_HEIGHT;
+        let footer = theme::ROW_STEP + theme::FOOTER_HEIGHT + theme::BUTTON_HEIGHT;
         let (_, rect) = ui.allocate_space(egui::vec2(ui.available_width(), footer));
         let row = rect.with_max_y(rect.top() + theme::BUTTON_HEIGHT);
-        back = theme::button(ui, row, "Back", false, true);
+        if theme::button(ui, row, "Save Game", false, true) {
+            *moved = Some(Move::Save);
+        }
+        back = theme::button(
+            ui,
+            row.translate(egui::vec2(0.0, theme::ROW_STEP)),
+            "Back",
+            false,
+            true,
+        );
         exit_game = theme::footer_button(ui, rect, "Exit Game");
     });
     if exit_game {
-        moves.exit_to_title_screen = true;
+        *moved = Some(Move::ExitToTitleScreen);
     }
     if !open || back || exit_game {
         *overlay = Overlay::None;

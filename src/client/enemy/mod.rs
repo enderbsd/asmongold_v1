@@ -10,7 +10,7 @@ use crate::{
     city::CityWorld,
     events::RipEvent,
     kit::Kit,
-    player::Player,
+    player::{PLAYER_START, Player},
     schedule::{RenderSet, ResetArena, SimSet},
 };
 use bevy::prelude::*;
@@ -73,11 +73,17 @@ fn respawn_on_reset(
     mut events: MessageReader<ResetArena>,
     (kit, city, screen): (Res<Kit>, Res<CityWorld>, Res<State<Screen>>),
 ) {
-    if events.read().count() == 0 {
+    let Some(reset) = events.read().last() else {
         return;
-    }
+    };
     if *screen.into_inner().get() == Screen::Playing {
-        rig::spawn_all(&mut commands, kit.into_inner(), city.into_inner());
+        let center = reset.from.map_or(PLAYER_START, |saved| saved.position);
+        rig::spawn_all(
+            &mut commands,
+            kit.into_inner(),
+            city.into_inner(),
+            center.xz(),
+        );
     }
 }
 

@@ -34,6 +34,7 @@ MENU_TESTS = [
 BEVY_TESTS = [
     "pad_test",
     "placement_test",
+    "save_test",
 ]
 
 [

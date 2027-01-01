@@ -9,16 +9,27 @@ use gameplay::{
     GROUP_WORLD, GameplayPlugin, MatchState, Monster, MonsterState, Player, PlayerInput,
     PlayerMotion, RipState,
 };
-use menu::{Screen, fov::Fov, ui::Overlay};
+use menu::{
+    Screen,
+    fov::Fov,
+    save::{Saved, Start},
+    ui::Overlay,
+};
 use std::time::Duration;
 
 fn arena() -> App {
+    arena_from(None)
+}
+
+/// The game headless, its fight started from `start`: a saved game, or a new one.
+fn arena_from(start: Option<Saved>) -> App {
     let mut app = App::new();
     app.add_plugins((MinimalPlugins, TransformPlugin, StatesPlugin))
         .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_millis(
             20,
         )))
         .insert_state(Screen::Playing)
+        .insert_resource(Start(start))
         .init_resource::<Overlay>()
         .init_resource::<Fov>()
         .init_resource::<Assets<Mesh>>()
@@ -409,4 +420,56 @@ fn environment_probe_tracks_gameplay_camera_activation() {
         assert_eq!(probe, camera.is_active);
         assert_eq!(atmosphere, camera.is_active);
     }
+}
+
+#[test]
+fn continue_resumes_the_saved_place_and_count_and_enter_starts_over() {
+    let saved = Saved {
+        position: Vec3::new(64., 0.96, -48.),
+        yaw: 1.2,
+        pitch: -0.3,
+        ripped: 7,
+    };
+    let mut app = arena_from(Some(saved));
+    let world = app.world_mut();
+    let hero = world
+        .query_filtered::<&Transform, With<Player>>()
+        .single(world)
+        .expect("player")
+        .translation;
+    assert!(
+        hero.xz().distance(saved.position.xz()) < 0.5,
+        "hero at {hero}"
+    );
+    let input = world.resource::<PlayerInput>();
+    assert!((input.yaw - saved.yaw).abs() < f32::EPSILON);
+    assert!((input.pitch - saved.pitch).abs() < f32::EPSILON);
+    assert_eq!(world.resource::<MatchState>().ripped, saved.ripped);
+    assert!(
+        world.resource::<Start>().0.is_none(),
+        "a save starts one fight"
+    );
+    let crowd: Vec<Vec2> = world
+        .query_filtered::<&Transform, With<Monster>>()
+        .iter(world)
+        .map(|t| t.translation.xz())
+        .collect();
+    assert_eq!(crowd.len(), usize::from(MONSTER_COUNT));
+    assert!(crowd.iter().all(|p| p.distance(saved.position.xz()) < 40.));
+
+    app.world_mut()
+        .resource_mut::<ButtonInput<KeyCode>>()
+        .press(KeyCode::Enter);
+    app.update();
+    let world = app.world_mut();
+    let hero = world
+        .query_filtered::<&Transform, With<Player>>()
+        .single(world)
+        .expect("player")
+        .translation;
+    assert!(
+        hero.xz().length() < 0.5,
+        "Enter starts over at the start, hero at {hero}"
+    );
+    assert_eq!(world.resource::<MatchState>().ripped, 0);
 }

@@ -89,13 +89,19 @@ fn reset_player(
     mut rig: ResMut<CameraRig>,
     mut body: Single<(&mut Transform, &mut KinematicCharacterController), With<Player>>,
 ) {
-    if events.read().count() == 0 {
+    let Some(reset) = events.read().last() else {
         return;
-    }
+    };
     input.reset_view();
     *motion = PlayerMotion::default();
     rig.reset_feedback();
     body.0.translation = PLAYER_START;
+    if let Some(saved) = reset.from {
+        body.0.translation = saved.position;
+        motion.previous = saved.position;
+        input.yaw = saved.yaw;
+        input.pitch = saved.pitch;
+    }
     body.1.translation = None;
     body.1.snap_to_ground = Some(CharacterLength::Absolute(0.24));
     body.1.filter_groups = Some(CollisionGroups::new(

@@ -15,14 +15,16 @@ pub const MONSTER_RADIUS: f32 = 0.52;
 pub const MONSTER_START_Y: f32 = MONSTER_HALF_H + MONSTER_RADIUS + 0.02;
 pub const CHEST_SOCKET_LOCAL: Vec3 = Vec3::new(0., 0.26, -0.50);
 
-pub fn spawn_all(commands: &mut Commands, kit: &Kit, city: &crate::city::CityWorld) {
-    let spots = spawn_positions(MONSTER_COUNT);
-    for (index, raw_spot) in spots.into_iter().enumerate() {
+/// The opening crowd around `center`, each alien drawn in toward it out of any building it would stand in.
+pub fn spawn_all(commands: &mut Commands, kit: &Kit, city: &crate::city::CityWorld, center: Vec2) {
+    let offsets = spawn_positions(MONSTER_COUNT);
+    for (index, offset) in offsets.into_iter().enumerate() {
+        let raw_spot = center + offset;
         let spot = if city.is_inside_building(raw_spot, 1.4) {
-            let dir = raw_spot.normalize_or_zero();
+            let dir = offset.normalize_or_zero();
             (1..=10_u8)
                 .map(|step| raw_spot - dir * (f32::from(step) * 2.5))
-                .find(|&p| p.length() >= 7.0 && !city.is_inside_building(p, 1.4))
+                .find(|&p| p.distance(center) >= 7.0 && !city.is_inside_building(p, 1.4))
                 .unwrap_or(raw_spot)
         } else {
             raw_spot

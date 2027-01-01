@@ -8,6 +8,7 @@ pub mod display;
 pub mod fov;
 pub mod input;
 pub mod placement;
+pub mod save;
 pub mod settings;
 pub mod ui;
 pub mod version;
@@ -28,6 +29,7 @@ use input::Input;
 use input::actions::{Action, Device};
 use input::device::Pads;
 use placement::Kept;
+use save::{SaveGame, SavedGame, Start};
 use ui::focus::{self, Scope};
 use ui::scale::Scale;
 use ui::settings::Tab;
@@ -57,12 +59,14 @@ pub struct WindowView {
     pub fullscreen: bool,
 }
 
-/// What the player asked of the game this frame, from the title screen or the settings.
-#[derive(Default)]
-pub(crate) struct Moves {
-    pub play: bool,
-    pub quit: bool,
-    pub exit_to_title_screen: bool,
+/// What the player asked of the game this frame, from the title screen or the settings: one click, one move.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Move {
+    NewGame,
+    Continue,
+    Save,
+    Quit,
+    ExitToTitleScreen,
 }
 
 /// What the interface keeps between frames.
@@ -94,6 +98,9 @@ impl Plugin for MenuPlugin {
         .insert_resource(Fov::load())
         .insert_resource(Kept::load())
         .insert_resource(Pads::open())
+        .insert_resource(SavedGame(save::load()))
+        .init_resource::<Start>()
+        .add_message::<SaveGame>()
         .init_resource::<Overlay>()
         .init_resource::<Input>()
         .init_resource::<Shell>()
@@ -308,9 +315,10 @@ fn draw(
     (mut overlay, mut shell): (ResMut<Overlay>, ResMut<Shell>),
     (mut mixer, mut scale, mut fov): (ResMut<Mixer>, ResMut<Scale>, ResMut<Fov>),
     (input, version): (Res<Input>, Res<Version>),
+    (saved, mut start): (Res<SavedGame>, ResMut<Start>),
     window: Single<&Window, With<PrimaryWindow>>,
     monitors: Query<(Entity, &Monitor)>,
-    mut exit: MessageWriter<AppExit>,
+    (mut exit, mut save): (MessageWriter<AppExit>, MessageWriter<SaveGame>),
 ) -> Result {
     let (input, version) = (input.into_inner(), *version.into_inner());
     let window = window.into_inner();
@@ -324,7 +332,7 @@ fn draw(
         ctx,
         focus::Frame::new(focus::scope(screen, shown), input.device, input.actions),
     );
-    let mut moves = Moves::default();
+    let mut moved = None;
     let shell = &mut *shell;
     let mut settings = ui::settings::Settings {
         tab: &mut shell.tab,
@@ -339,21 +347,30 @@ fn draw(
         Screen::Title => ui::title_screen::window(
             ctx,
             &mut shell.art,
-            (&mut shown, version),
-            &mut moves,
+            (&mut shown, version, saved.0.is_some()),
+            &mut moved,
             &mut settings,
         ),
-        Screen::Playing => ui::settings::window(ctx, &mut shown, &mut settings, &mut moves),
+        Screen::Playing => ui::settings::window(ctx, &mut shown, &mut settings, &mut moved),
     }
-    if moves.play {
-        next.set(Screen::Playing);
-        shown = Overlay::None;
-    }
-    if moves.exit_to_title_screen {
-        next.set(Screen::Title);
-    }
-    if moves.quit {
-        exit.write(AppExit::Success);
+    match moved {
+        Some(play @ (Move::NewGame | Move::Continue)) => {
+            start.0 = if play == Move::Continue {
+                saved.0
+            } else {
+                None
+            };
+            next.set(Screen::Playing);
+            shown = Overlay::None;
+        }
+        Some(Move::Save) => {
+            save.write(SaveGame);
+        }
+        Some(Move::ExitToTitleScreen) => next.set(Screen::Title),
+        Some(Move::Quit) => {
+            exit.write(AppExit::Success);
+        }
+        None => {}
     }
     overlay.set_if_neq(shown);
     mixer.set_if_neq(mix);

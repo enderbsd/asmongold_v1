@@ -6,7 +6,7 @@ use bevy::{
     prelude::*,
     render::diagnostic::RenderDiagnosticsPlugin,
 };
-use gameplay::{AudioPlugin, CityRenderPlugin, CloudPlugin, GameplayPlugin, HudPlugin};
+use gameplay::{AudioPlugin, CityRenderPlugin, CloudPlugin, GameplayPlugin, HudPlugin, SavePlugin};
 use menu::{MenuPlugin, NAME, ui::scale::MIN_POINTS, version::Version};
 
 fn main() {
@@ -37,6 +37,7 @@ fn main() {
         GameplayPlugin,
         AudioPlugin,
         HudPlugin,
+        SavePlugin,
     ));
     if std::env::var_os("SWARM_PROFILE").is_some() {
         app.add_plugins((

@@ -6,7 +6,11 @@ use bevy::{
     window::{CursorGrabMode, CursorOptions},
 };
 use bevy_rapier3d::prelude::PhysicsSet;
-use menu::{Screen, ui::Overlay};
+use menu::{
+    Screen,
+    save::{Saved, Start},
+    ui::Overlay,
+};
 
 /// Marker component for the primary 3D gameplay camera.
 #[derive(Component)]
@@ -56,7 +60,10 @@ pub struct MatchState {
 
 /// Broadcast when the arena should reset (on entering/exiting `Screen::Playing` or pressing `Enter`).
 #[derive(Message, Clone, Copy, Debug, Default)]
-pub struct ResetArena;
+pub struct ResetArena {
+    /// The saved game the fight carries on from; a new game from the start where there is none.
+    pub from: Option<Saved>,
+}
 
 /// True when the fight is on screen and no menu overlay covers it.
 #[must_use]
@@ -100,7 +107,7 @@ impl Plugin for SchedulePlugin {
                     .chain(),
             )
             .add_systems(PostStartup, attach_ui_to_world_camera)
-            .add_systems(OnEnter(Screen::Playing), emit_reset)
+            .add_systems(OnEnter(Screen::Playing), start_fight)
             .add_systems(
                 RunFixedMainLoop,
                 emit_reset
@@ -130,8 +137,15 @@ fn attach_ui_to_world_camera(mut commands: Commands, camera: Single<Entity, With
         .insert(IsDefaultUiCamera);
 }
 
+/// The fight the title screen asked for: a saved game once, or a new one.
+fn start_fight(mut start: ResMut<Start>, mut writer: MessageWriter<ResetArena>) {
+    writer.write(ResetArena {
+        from: start.0.take(),
+    });
+}
+
 fn emit_reset(mut writer: MessageWriter<ResetArena>) {
-    writer.write(ResetArena);
+    writer.write(ResetArena::default());
 }
 
 fn despawn_arena_scoped(
@@ -153,14 +167,14 @@ fn reset_match_state(
     mut virtual_time: ResMut<Time<Virtual>>,
 ) {
     match_state.reset = false;
-    if events.read().count() == 0 {
+    let Some(reset) = events.read().last() else {
         return;
-    }
+    };
     let active = match_state.active;
     *match_state = MatchState {
+        ripped: reset.from.map_or(0, |saved| saved.ripped),
         active,
         reset: true,
-        ..MatchState::default()
     };
     virtual_time.set_relative_speed(1.0);
 }
