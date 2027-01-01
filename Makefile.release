@@ -7,9 +7,9 @@ jamzip-check = "$(RELEASE_BIN)/tools/jamzip/jamzip" check $(abspath $(1))
 
 release-zip: ## the release ZIP in dist/, checked against the jam rules
 	$(pinned)
-	$(call bazel-release,//src/apps/client:release //tools/jamzip)
+	$(call bazel-release,//src/client:release //tools/jamzip)
 	@mkdir -p $(dir $(ZIP))
-	@install -m 644 "$(RELEASE_BIN)/src/apps/client/swarm.zip" $(ZIP)
+	@install -m 644 "$(RELEASE_BIN)/src/client/swarm.zip" $(ZIP)
 	@$(call jamzip-check,$(ZIP))
 
 release-inspect: ## ZIP=path: checks any ZIP, such as the one itch.io serves

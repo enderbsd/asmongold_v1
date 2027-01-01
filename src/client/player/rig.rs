@@ -1,6 +1,10 @@
-//! Hero body and world-space first-person gauntlets synchronized to theatrical swings and rips.
-use super::{BLUE, Framing, INK, Kit, LIGHT, OFFWHITE, STEEL, YELLOW};
-use crate::{Player, Session};
+//! Articulated hero body and world-space first-person gauntlets synchronized to swings and rips.
+
+use super::{CameraRig, Player, PlayerInput, PlayerMotion};
+use crate::{
+    arena::{BLUE, INK, Kit, LIGHT, OFFWHITE, STEEL, YELLOW},
+    weapon::WeaponState,
+};
 use bevy::{light::NotShadowCaster, prelude::*};
 use combat::{RipPhase, SwingKind, rip_phase};
 
@@ -133,25 +137,26 @@ fn fist(c: &mut Commands, kit: &Kit, parent: Entity, actor: Actor, side: f32, su
     }
 }
 
-pub fn spawn(c: &mut Commands, kit: &Kit) {
+pub fn spawn_hero_rig(mut commands: Commands, kit: Res<Kit>) {
+    let kit = kit.into_inner();
     let (suit, trim) = (BLUE, YELLOW);
     for actor in [Actor::Hero, Actor::Hands] {
-        let root = joint(c, None, actor, Part::Body, 0.);
+        let root = joint(&mut commands, None, actor, Part::Body, 0.);
         let upper_parent = if actor == Actor::Hero {
-            let torso = joint(c, Some(root), actor, Part::Torso, 0.);
-            armor(c, kit, torso, suit, trim);
+            let torso = joint(&mut commands, Some(root), actor, Part::Torso, 0.);
+            armor(&mut commands, kit, torso, suit, trim);
             torso
         } else {
             root
         };
         for side in [-1., 1.] {
-            fist(c, kit, upper_parent, actor, side, suit);
+            fist(&mut commands, kit, upper_parent, actor, side, suit);
             if actor == Actor::Hands {
                 continue;
             }
             for part in [Part::Upper, Part::Lower] {
-                let id = joint(c, Some(upper_parent), actor, part, side);
-                c.spawn((
+                let id = joint(&mut commands, Some(upper_parent), actor, part, side);
+                commands.spawn((
                     kit.part(
                         &kit.cube,
                         INK,
@@ -159,7 +164,7 @@ pub fn spawn(c: &mut Commands, kit: &Kit) {
                     ),
                     ChildOf(id),
                 ));
-                c.spawn((
+                commands.spawn((
                     kit.part(
                         &kit.cube,
                         suit,
@@ -168,7 +173,7 @@ pub fn spawn(c: &mut Commands, kit: &Kit) {
                     ChildOf(id),
                 ));
             }
-            let leg = joint(c, Some(root), actor, Part::Leg, side);
+            let leg = joint(&mut commands, Some(root), actor, Part::Leg, side);
             for (paint, pos, scale) in [
                 (INK, [0., -0.38, 0.], [0.184, 0.76, 0.18]),
                 (suit, [0., -0.25, 0.], [0.215, 0.32, 0.218]),
@@ -176,7 +181,7 @@ pub fn spawn(c: &mut Commands, kit: &Kit) {
                 (OFFWHITE, [0., -0.74, -0.058], [0.227, 0.185, 0.351]),
                 (INK, [0., -0.845, -0.058], [0.239, 0.055, 0.359]),
             ] {
-                c.spawn((
+                commands.spawn((
                     kit.part(
                         &kit.cube,
                         paint,
@@ -197,9 +202,14 @@ fn limb(a: Vec3, b: Vec3) -> Transform {
         .with_scale(Vec3::new(1., line.length() + 0.06, 1.))
 }
 
-fn hand_target(side: f32, session: &Session, is_fp: bool) -> (Vec3, Quat) {
-    let sway = session.stride.sin() * side;
-    if let Some(rip) = session.rip {
+fn hand_target(
+    side: f32,
+    motion: &PlayerMotion,
+    weapon: &WeaponState,
+    is_fp: bool,
+) -> (Vec3, Quat) {
+    let sway = motion.stride.sin() * side;
+    if let Some(rip) = weapon.rip {
         let (phase, u) = rip_phase(rip.progress);
         let reach = match phase {
             RipPhase::Clamp => 0.4 + 0.6 * u,
@@ -227,10 +237,9 @@ fn hand_target(side: f32, session: &Session, is_fp: bool) -> (Vec3, Quat) {
         return (base, Quat::from_rotation_y(-side * 0.28));
     }
 
-    let pose = session.swing_pose;
-    let holding = session.held_arm.is_some();
-    if holding {
-        let two_hand = session.combo.active == Some(SwingKind::Overhead);
+    let pose = weapon.swing_pose;
+    if weapon.held_arm.is_some() {
+        let two_hand = weapon.combo.active == Some(SwingKind::Overhead);
         if side > 0. {
             let offset = if is_fp {
                 Vec3::new(0., -0.22, -0.10) + pose.grip_offset * 0.72
@@ -259,7 +268,7 @@ fn hand_target(side: f32, session: &Session, is_fp: bool) -> (Vec3, Quat) {
         return (counter, Quat::from_rotation_y(-0.24));
     }
 
-    let shove = if session.combo.active == Some(SwingKind::Shove) {
+    let shove = if weapon.combo.active == Some(SwingKind::Shove) {
         pose.lunge
     } else {
         0.
@@ -285,28 +294,28 @@ fn hand_target(side: f32, session: &Session, is_fp: bool) -> (Vec3, Quat) {
     }
 }
 
-fn pose(joint: &Joint, session: &Session) -> Transform {
+fn joint_pose(joint: &Joint, motion: &PlayerMotion, weapon: &WeaponState) -> Transform {
     let side = joint.side;
-    let sway = session.stride.sin() * side;
+    let sway = motion.stride.sin() * side;
     if joint.actor == Actor::Hands {
-        let (pos, rot) = hand_target(side, session, true);
+        let (pos, rot) = hand_target(side, motion, weapon, true);
         return Transform::from_translation(pos)
             .with_rotation(rot)
             .with_scale(Vec3::splat(0.76));
     }
     if matches!(joint.part, Part::Torso) {
-        let rip_lean = session.rip.map_or(0., |r| match rip_phase(r.progress) {
+        let rip_lean = weapon.rip.map_or(0., |r| match rip_phase(r.progress) {
             (RipPhase::Clamp, u) => -0.26 * u,
             (RipPhase::Tug, u) => -0.26 + 0.62 * u,
             (RipPhase::Snap, u) => 0.36 * (1. - u),
         });
-        let dash_lean = if session.dash.active() { -0.34 } else { 0. };
-        let twist = session.swing_pose.torso_yaw;
-        let pitch = session.swing_pose.torso_pitch + rip_lean + dash_lean;
+        let dash_lean = if motion.dash.active() { -0.34 } else { 0. };
+        let twist = weapon.swing_pose.torso_yaw;
+        let pitch = weapon.swing_pose.torso_pitch + rip_lean + dash_lean;
         return Transform::from_rotation(Quat::from_euler(EulerRot::YXZ, twist, pitch, 0.));
     }
     let shoulder = Vec3::new(side * 0.314, 0.38, -0.04);
-    let (fist_pos, fist_rot) = hand_target(side, session, false);
+    let (fist_pos, fist_rot) = hand_target(side, motion, weapon, false);
     let elbow = (shoulder + fist_pos) * 0.5 + Vec3::new(side * 0.16, -0.18, 0.06);
     match joint.part {
         Part::Fist => Transform::from_translation(fist_pos).with_rotation(fist_rot),
@@ -322,23 +331,29 @@ fn pose(joint: &Joint, session: &Session) -> Transform {
     }
 }
 
-pub fn animate(
-    session: Res<Session>,
-    framing: Res<Framing>,
+pub fn animate_hero_rig(
+    (input, motion, weapon, rig): (
+        Res<PlayerInput>,
+        Res<PlayerMotion>,
+        Res<WeaponState>,
+        Res<CameraRig>,
+    ),
     time: Res<Time<Fixed>>,
     player: Single<&Transform, With<Player>>,
     mut joints: Query<(&Joint, &mut Transform, &mut Visibility), Without<Player>>,
 ) {
-    let session = session.into_inner();
-    let framing = framing.into_inner();
-    let hero = session.previous.lerp(
+    let input = input.into_inner();
+    let motion = motion.into_inner();
+    let weapon = weapon.into_inner();
+    let rig = rig.into_inner();
+    let hero = motion.previous.lerp(
         player.into_inner().translation,
         time.into_inner().overstep_fraction(),
     );
-    let inside = framing.inside;
+    let inside = rig.inside;
     for (joint, mut transform, mut visibility) in &mut joints {
         if !matches!(joint.part, Part::Body) {
-            *transform = pose(joint, session);
+            *transform = joint_pose(joint, motion, weapon);
             continue;
         }
         *visibility = if (joint.actor == Actor::Hands) == inside {
@@ -347,9 +362,9 @@ pub fn animate(
             Visibility::Hidden
         };
         if joint.actor == Actor::Hero {
-            *transform = Transform::from_translation(hero).with_rotation(session.facing());
+            *transform = Transform::from_translation(hero).with_rotation(input.facing());
         } else {
-            *transform = Transform::from_translation(framing.eye).with_rotation(framing.camera_rot);
+            *transform = Transform::from_translation(rig.eye).with_rotation(rig.camera_rot);
         }
     }
 }

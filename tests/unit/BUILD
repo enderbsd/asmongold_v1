@@ -3,14 +3,14 @@ load("@rules_rust//rust:defs.bzl", "rust_test")
 rust_test(
     name = "combat_test",
     srcs = ["combat_test.rs"],
-    deps = ["//src/apps/client:combat"],
+    deps = ["//src/client:combat"],
 )
 
 [
     rust_test(
         name = name,
         srcs = [name + ".rs"],
-        deps = ["//src/apps/client/menu"],
+        deps = ["//src/client/menu"],
     )
     for name in [
         "display_test",
@@ -26,7 +26,7 @@ rust_test(
         name = name,
         srcs = [name + ".rs"],
         deps = [
-            "//src/apps/client/menu",
+            "//src/client/menu",
             "@crates//:bevy",
         ],
     )

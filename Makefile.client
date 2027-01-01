@@ -1,8 +1,8 @@
 client-build: ## build the native monster field
 	$(pinned)
-	$(call bazel-build,//src/apps/client:swarm)
+	$(call bazel-build,//src/client:swarm)
 
 client-run: client-build ## launch the standalone monster field
-	@"$(BUILD_ALL_BIN)/src/apps/client/swarm"
+	@"$(BUILD_ALL_BIN)/src/client/swarm"
 
 .PHONY: client-build client-run

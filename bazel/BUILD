@@ -1,4 +1,4 @@
-# The Windows build (//src/apps/client:windows): cross-built here, linked by llvm-mingw.
+# The Windows build (//src/client:windows): cross-built here, linked by llvm-mingw.
 platform(
     name = "windows_x86_64",
     constraint_values = [

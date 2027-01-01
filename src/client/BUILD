@@ -6,8 +6,20 @@ rust_binary(
     compile_data = ["Cargo.toml"],
     # Cargo.toml's version: what the title screen and About show (CARGO_PKG_VERSION).
     version = "0.1.0",
-    srcs = glob(["*.rs"], exclude = ["combat.rs"]),
-    deps = [":combat", "//src/apps/client/menu", "@crates//:bevy", "@crates//:bevy_rapier3d"],
+    srcs = glob(
+        ["**/*.rs"],
+        exclude = [
+            "combat/**",
+            "menu/**",
+        ],
+    ),
+    crate_root = "main.rs",
+    deps = [
+        ":combat",
+        "//src/client/menu",
+        "@crates//:bevy",
+        "@crates//:bevy_rapier3d",
+    ],
 )
 
 platform_binary(
@@ -26,8 +38,8 @@ genrule(
 
 rust_library(
     name = "combat",
-    srcs = ["combat.rs"],
-    crate_root = "combat.rs",
+    srcs = glob(["combat/**/*.rs"]),
+    crate_root = "combat/lib.rs",
     deps = ["@crates//:bevy_math"],
     visibility = ["//tests/unit:__pkg__"],
 )

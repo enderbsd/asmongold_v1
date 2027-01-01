@@ -19,8 +19,8 @@
 
 - v1 is a throwaway that exists to prove the pipeline. The jam entry starts fresh as `asmongold_v2` on January 1, 2027. Jam rules: no project code, art or design before Jan 1, so the game code here does not carry over. Tooling (flake, Makefiles, Bazel setup, `tools/`, `infrastructure/`, CI) may carry over and must be disclosed as reuse.
 - Everything goes through make; `make help` says what each target does. Families as in hexsaga (`Makefile.<family>`): `check`, `client`, `release`; targets are `<family>-<verb>`, and what keeps running has `-up`/`-off`. Bazel only through make, with an output base per kind of build (`_build_all`, `_release`, `_fmt` under `~/.cache/asmongold-bazel`). make enters the flake's dev shell (Bazel, butler) itself; Bazel brings every toolchain (MODULE.bazel): Rust, LLVM with a Chromium sysroot for Linux, llvm-mingw for Windows. `make ci` is exactly what GitHub Actions runs.
-- Correctness, pass or fail: `make check` (pins crates when a Cargo.toml changed, rustfmt, clippy pedantic on every build, tests). `make release-zip` builds the release ZIP (`//src/apps/client:release`): `tools/jamzip` packs it reproducibly and fails the build if it breaks a rule below.
-- The single-player Bevy client and crowd simulation live in `src/apps/client`. Unit tests live in `tests/unit`.
+- Correctness, pass or fail: `make check` (pins crates when a Cargo.toml changed, rustfmt, clippy pedantic on every build, tests). `make release-zip` builds the release ZIP (`//src/client:release`): `tools/jamzip` packs it reproducibly and fails the build if it breaks a rule below.
+- The single-player Bevy client and crowd simulation live in `src/client`. Unit tests live in `tests/unit`.
 - Pure Rust: tools are Rust binaries under `tools/`, not scripts.
 - Clippy pedantic + rustfmt run on every build: fix, don't allow-list; `#[expect(clippy::...)]` only for numeric casts. No `unsafe` of ours.
 - Every test lives under `tests/`: `src/` holds no test and no `cfg(test)`.

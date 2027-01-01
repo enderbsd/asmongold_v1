@@ -20,4 +20,4 @@ menu = { path = "menu" }
 
 [lib]
 name = "combat"
-path = "combat.rs"
+path = "combat/lib.rs"

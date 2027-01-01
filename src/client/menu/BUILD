@@ -9,7 +9,7 @@ rust_library(
     ]),
     crate_root = "lib.rs",
     visibility = [
-        "//src/apps/client:__pkg__",
+        "//src/client:__pkg__",
         "//tests/unit:__pkg__",
     ],
     deps = [
