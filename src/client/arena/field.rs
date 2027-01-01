@@ -45,9 +45,9 @@ pub fn spawn_field(commands: &mut Commands, kit: &Kit) {
                 OFFWHITE,
             );
             commands.spawn((
-                Transform::from_xyz(px, 3.0, pz),
+                Transform::from_xyz(px, 30.0, pz),
                 RigidBody::Fixed,
-                Collider::cuboid(width * 0.5, 3.0, depth * 0.5),
+                Collider::cuboid(width * 0.5, 30.0, depth * 0.5),
                 CollisionGroups::new(GROUP_WORLD, Group::ALL),
             ));
         }

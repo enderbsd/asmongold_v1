@@ -5,7 +5,7 @@ use crate::{
     audio::{PlaySfx, Sfx},
     enemy::{self, CHEST_SOCKET_LOCAL, Monster, MonsterState},
     physics::{GROUP_DEBRIS, GROUP_WORLD},
-    player::{CameraKick, Player, PlayerInput},
+    player::{CameraKick, Player, PlayerInput, PlayerMotion},
     schedule::MatchState,
     vfx::SpawnBurst,
 };
@@ -174,7 +174,7 @@ pub fn step(
     mut commands: Commands,
     mut state: ResMut<MatchState>,
     mut rip: ResMut<RipState>,
-    mut controls: ResMut<PlayerInput>,
+    (mut controls, motion): (ResMut<PlayerInput>, Res<PlayerMotion>),
     (real, mut world): (Res<Time<Real>>, ResMut<Time<Virtual>>),
     mut scene: Scene,
 ) {
@@ -183,7 +183,10 @@ pub fn step(
     }
     let pressed = controls.actions.take_lmb();
     let Some(mut action) = rip.active else {
-        if pressed && let Some(victim) = rip.target {
+        if pressed
+            && !motion.into_inner().flight.blocks_combat()
+            && let Some(victim) = rip.target
+        {
             rip.active = grab(&mut commands, &mut scene, victim, &controls);
             rip.target = None;
         }

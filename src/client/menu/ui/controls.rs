@@ -11,8 +11,8 @@ type Row = (&'static str, &'static str, &'static str);
 const WORLD: [Row; 8] = [
     ("Look", "Mouse", "—"),
     ("Move", "W A S D", "—"),
-    ("Jump", "Space", "—"),
-    ("Dash / sprint", "Left Shift", "—"),
+    ("Jump / hold to fly", "Space", "—"),
+    ("Dash / boost", "Left Shift", "—"),
     ("Rip chest arm", "Left click", "—"),
     ("View", "V", "—"),
     ("Shoulder", "Q", "—"),

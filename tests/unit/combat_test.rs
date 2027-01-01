@@ -1,6 +1,8 @@
 use combat::{
-    DashState, EDGE, MONSTER_COUNT, RipPhase, RipSequence, STEP, Vec2, movement::replacement,
-    spawn_positions, vertical_speed,
+    DashState, EDGE, FLIGHT_ALTITUDE_MAX, FLIGHT_BLAST_RADIUS, FLIGHT_BOOST_SPEED,
+    FLIGHT_CHARGE_TIME, FlightInput, FlightPhase, FlightState, JUMP_SPEED, MONSTER_COUNT, RipPhase,
+    RipSequence, STEP, SpaceState, TAKEOFF_SPEED, Vec2, Vec3, blitz_knockback,
+    movement::replacement, radial_knockback, spawn_positions, vertical_speed,
 };
 use std::time::Duration;
 
@@ -114,4 +116,145 @@ fn replacements_keep_clear_of_the_player_and_each_other() {
         assert!(crowd.iter().all(|p| spot.distance(*p) >= 2.4));
         crowd[i % usize::from(MONSTER_COUNT)] = spot;
     }
+}
+
+fn flight_input(space: SpaceState, grounded: bool) -> FlightInput {
+    FlightInput {
+        space,
+        boost_held: false,
+        grounded,
+        altitude: if grounded { 0. } else { 10. },
+        move_axes: Vec3::ZERO,
+        look_forward: Vec3::NEG_Z,
+        look_right: Vec3::X,
+    }
+}
+
+#[test]
+fn space_tap_jumps_cleanly_and_partial_hold_boosts_leap() {
+    let mut flight = FlightState::default();
+    let tap = flight.step(STEP, flight_input(SpaceState::Tapped, true), 0.);
+    assert_eq!(tap.jump_vy, Some(JUMP_SPEED));
+    assert!(!tap.charge_started);
+    assert!(!tap.takeoff_boom);
+    assert!(!flight.blocks_combat());
+
+    let mut held = FlightState::default();
+    held.step(STEP, flight_input(SpaceState::JustPressed, true), 0.);
+    for _ in 0..35 {
+        let t = held.step(STEP, flight_input(SpaceState::Held, true), 0.);
+        assert!(!t.takeoff_boom);
+    }
+    assert!(held.is_charging_committed());
+    let release = held.step(STEP, flight_input(SpaceState::Released, true), 0.);
+    let leap = release.jump_vy.expect("boosted leap");
+    assert!(leap > JUMP_SPEED + 1.5);
+}
+
+#[test]
+fn neo_charge_launches_into_flight_and_releasing_space_lands_gracefully() {
+    let mut flight = FlightState::default();
+    let mut started = 0_u8;
+    let mut pulses = 0_u8;
+    let mut boom = 0_u8;
+
+    let first = flight.step(STEP, flight_input(SpaceState::JustPressed, true), 0.);
+    started += u8::from(first.charge_started);
+    let mut charged_ticks = 0_u16;
+    for _ in 0..90_u16 {
+        charged_ticks += 1;
+        let tick = flight.step(STEP, flight_input(SpaceState::Held, true), 0.);
+        started += u8::from(tick.charge_started);
+        pulses += u8::from(tick.charge_pulse);
+        boom += u8::from(tick.takeoff_boom);
+        if tick.takeoff_boom {
+            assert_eq!(tick.override_vel, Some(Vec3::new(0., TAKEOFF_SPEED, 0.)));
+            break;
+        }
+    }
+    assert!(f32::from(charged_ticks) * STEP >= FLIGHT_CHARGE_TIME);
+    assert_eq!(started, 1);
+    assert_eq!(pulses, 2);
+    assert_eq!(boom, 1);
+    assert!(matches!(flight.phase, FlightPhase::Takeoff { .. }));
+    assert!(flight.blocks_combat());
+
+    // Climb out of takeoff into active 3D flight with boost + right strafe bank.
+    for _ in 0..30 {
+        let mut inp = flight_input(SpaceState::Held, false);
+        inp.boost_held = true;
+        inp.move_axes = Vec3::new(1., 0., -1.);
+        flight.step(STEP, inp, 0.);
+    }
+    assert!(matches!(
+        flight.phase,
+        FlightPhase::Flying { boost: true, .. }
+    ));
+    assert!(flight.bank_angle() < -0.1);
+    assert!(flight.velocity.length() > FLIGHT_BOOST_SPEED * 0.5);
+
+    // Ceiling clamp prevents rising above FLIGHT_ALTITUDE_MAX.
+    let mut high = flight_input(SpaceState::Held, false);
+    high.altitude = FLIGHT_ALTITUDE_MAX + 2.;
+    high.move_axes = Vec3::new(0., 0., -1.);
+    high.look_forward = Vec3::Y;
+    for _ in 0..40 {
+        flight.step(STEP, high, 0.);
+    }
+    assert!(flight.velocity.y <= 0.1);
+
+    // Releasing space enters falling from flight, then touching down triggers graceful landing.
+    flight.step(STEP, flight_input(SpaceState::Released, false), -4.);
+    assert!(matches!(
+        flight.phase,
+        FlightPhase::Falling {
+            from_flight: true,
+            ..
+        }
+    ));
+    assert!(flight.blocks_combat());
+    flight.step(STEP, flight_input(SpaceState::Released, false), -16.5);
+    let land = flight.step(STEP, flight_input(SpaceState::Released, true), -16.5);
+    assert!(land.landed_impact.is_some_and(|v| v > 15.));
+    assert!(matches!(
+        flight.phase,
+        FlightPhase::Landing { heavy: true, .. }
+    ));
+    assert!(!flight.blocks_combat());
+    for _ in 0..25 {
+        flight.step(STEP, flight_input(SpaceState::Released, true), 0.);
+    }
+    assert_eq!(flight.phase, FlightPhase::Grounded);
+}
+
+#[test]
+fn flight_knockback_blasts_and_blitzes_monsters_outward() {
+    assert!(
+        radial_knockback(
+            Vec3::ZERO,
+            Vec3::new(FLIGHT_BLAST_RADIUS + 1., 0., 0.),
+            FLIGHT_BLAST_RADIUS,
+            20.,
+            10.
+        )
+        .is_none()
+    );
+    let (lin, ang) = radial_knockback(
+        Vec3::ZERO,
+        Vec3::new(3., 0., 0.),
+        FLIGHT_BLAST_RADIUS,
+        20.,
+        10.,
+    )
+    .expect("inside blast radius");
+    assert!(lin.x > 8. && lin.y > 4.);
+    assert!(ang.length() > 3.);
+
+    let (blin, bang) = blitz_knockback(
+        Vec3::ZERO,
+        Vec3::new(0., 0., -24.),
+        Vec3::new(0.8, 0., -1.0),
+    );
+    assert!(blin.z < -12. && blin.x > 4. && blin.y > 5.);
+    assert!(bang.length() > 5.);
 }

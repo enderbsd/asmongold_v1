@@ -2,6 +2,7 @@
 
 use crate::{
     arena::color,
+    player::PlayerMotion,
     schedule::{MatchState, RenderSet},
     weapon::RipState,
 };
@@ -25,7 +26,7 @@ impl Field {
             Self::Progress => format!("ARMS RIPPED     /     {}", match_state.ripped),
             Self::Guide if paused_unfocused => "PAUSED    /    Click to resume".into(),
             Self::Keys if paused_unfocused => {
-                "LMB Rip chest arm   Shift Dash   Space Jump   V View   Q Shoulder   Enter Reset"
+                "LMB Rip chest arm   Shift Dash/Boost   Space Tap Jump / Hold Fly   V View   Q Shoulder   Enter Reset"
                     .into()
             }
             _ => String::new(),
@@ -160,12 +161,18 @@ fn hide(mut shown: Query<&mut Visibility, Shown>) {
 }
 
 fn update(
-    (match_state, rip, overlay): (Res<MatchState>, Res<RipState>, Res<Overlay>),
+    (match_state, rip, motion, overlay): (
+        Res<MatchState>,
+        Res<RipState>,
+        Res<PlayerMotion>,
+        Res<Overlay>,
+    ),
     mut labels: Query<(&Field, &mut Text, &mut Visibility)>,
     mut reticle: ReticleQuery<'_, '_>,
 ) {
     let match_state = match_state.into_inner();
     let rip = rip.into_inner();
+    let motion = motion.into_inner();
     let overlay = *overlay.into_inner();
 
     for (field, mut text, mut visibility) in &mut labels {
@@ -186,7 +193,20 @@ fn update(
     } else {
         Visibility::Hidden
     });
-    if rip.target.is_some() {
+    if motion.flight.is_charging_committed() {
+        let size = 8. + 10. * motion.flight.charge_progress();
+        node.width = px(size);
+        node.height = px(size);
+        node.margin.left = px(-size * 0.5);
+        node.margin.top = px(-size * 0.5);
+        bg.0 = color(0x80_ff_ff);
+    } else if motion.flight.is_flying() {
+        node.width = px(10);
+        node.height = px(10);
+        node.margin.left = px(-5);
+        node.margin.top = px(-5);
+        bg.0 = color(0x80_ff_ff);
+    } else if rip.target.is_some() {
         node.width = px(14);
         node.height = px(14);
         node.margin.left = px(-7);

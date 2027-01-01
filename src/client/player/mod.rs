@@ -96,4 +96,9 @@ fn reset_player(
     rig.reset_feedback();
     body.0.translation = PLAYER_START;
     body.1.translation = None;
+    body.1.snap_to_ground = Some(CharacterLength::Absolute(0.24));
+    body.1.filter_groups = Some(CollisionGroups::new(
+        GROUP_PLAYER,
+        GROUP_WORLD | GROUP_MONSTER,
+    ));
 }

@@ -14,8 +14,17 @@ pub use rig::CHEST_SOCKET_LOCAL;
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum MonsterState {
     Stalking,
+    Knocked { timer: f32 },
     BeingRipped,
     Dying,
+}
+
+#[derive(Message, Clone, Copy, Debug)]
+pub struct BlastMonsters {
+    pub origin: Vec3,
+    pub radius: f32,
+    pub force: f32,
+    pub lift: f32,
 }
 
 #[derive(Component)]
@@ -36,7 +45,13 @@ pub struct EnemyPlugin;
 
 impl Plugin for EnemyPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(FixedUpdate, ai::step_ai.in_set(SimSet::Ai))
+        app.add_message::<BlastMonsters>()
+            .add_systems(
+                FixedUpdate,
+                (ai::apply_flight_knockback, ai::step_ai)
+                    .chain()
+                    .in_set(SimSet::Ai),
+            )
             .add_systems(
                 Update,
                 (

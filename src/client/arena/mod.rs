@@ -5,7 +5,7 @@ pub mod kit;
 
 pub use kit::{
     BLUE, EYE_GOLD, ICHOR, INK, Kit, LIGHT, MONSTER_PALETTES, OFFWHITE, SAND, SOCKET_DARK, STEEL,
-    YELLOW, color,
+    TERRACOTTA, YELLOW, color,
 };
 
 use crate::schedule::WorldCamera;

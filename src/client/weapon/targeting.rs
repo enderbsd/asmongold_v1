@@ -3,7 +3,7 @@ use super::RipState;
 use crate::{
     enemy::{CHEST_SOCKET_LOCAL, Monster, MonsterState},
     physics::GROUP_WORLD,
-    player::{Player, PlayerInput},
+    player::{Player, PlayerInput, PlayerMotion},
     schedule::MatchState,
 };
 use bevy::prelude::*;
@@ -12,13 +12,15 @@ use combat::RIP_REACH;
 
 pub fn select(
     mut state: ResMut<RipState>,
-    status: Res<MatchState>,
-    input: Res<PlayerInput>,
+    (status, input, motion): (Res<MatchState>, Res<PlayerInput>, Res<PlayerMotion>),
     observer: (ReadRapierContext, Single<&Transform, With<Player>>),
     monsters: Query<(Entity, &Monster, &Transform)>,
 ) {
     state.target = None;
-    if state.active.is_some() || !status.into_inner().active {
+    if state.active.is_some()
+        || !status.into_inner().active
+        || motion.into_inner().flight.blocks_combat()
+    {
         return;
     }
     let input = input.into_inner();

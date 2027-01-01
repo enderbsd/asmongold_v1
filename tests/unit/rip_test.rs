@@ -4,9 +4,10 @@ use bevy::{
     time::TimeUpdateStrategy, window::CursorOptions,
 };
 use bevy_rapier3d::prelude::{CollisionGroups, Velocity};
-use combat::{MONSTER_COUNT, RipPhase};
+use combat::{FlightPhase, MONSTER_COUNT, RipPhase};
 use gameplay::{
-    GROUP_WORLD, GameplayPlugin, MatchState, Monster, MonsterState, Player, PlayerInput, RipState,
+    GROUP_WORLD, GameplayPlugin, MatchState, Monster, MonsterState, Player, PlayerInput,
+    PlayerMotion, RipState,
 };
 use menu::{Screen, fov::Fov, ui::Overlay};
 use std::time::Duration;
@@ -263,4 +264,70 @@ fn focus_loss_suspends_and_return_to_title_clears_the_grab() {
         .set(Screen::Playing);
     app.update();
     assert_eq!(living(app.world_mut()), usize::from(MONSTER_COUNT));
+}
+
+#[test]
+fn neo_hold_space_launches_blasts_nearby_monster_and_blocks_air_rips() {
+    let mut app = arena();
+    frames(&mut app, 10);
+    // Place one monster right inside the takeoff sonic-boom radius.
+    let victim = {
+        let world = app.world_mut();
+        let hero = world
+            .query_filtered::<&Transform, With<Player>>()
+            .single(world)
+            .expect("one player")
+            .translation;
+        let (id, mut pose) = world
+            .query_filtered::<(Entity, &mut Transform), With<Monster>>()
+            .iter_mut(world)
+            .next()
+            .expect("living alien");
+        pose.translation = hero.with_y(1.28) + Vec3::NEG_Z * 3.2;
+        id
+    };
+
+    // Hold Space through the 1.25 s Neo crouch charge into takeoff and flight.
+    app.world_mut()
+        .resource_mut::<ButtonInput<KeyCode>>()
+        .press(KeyCode::Space);
+    app.update();
+    app.world_mut()
+        .resource_mut::<ButtonInput<KeyCode>>()
+        .clear_just_pressed(KeyCode::Space);
+    frames(&mut app, 85);
+
+    let world = app.world_mut();
+    let hero_y = world
+        .query_filtered::<&Transform, With<Player>>()
+        .single(world)
+        .expect("player")
+        .translation
+        .y;
+    assert!(hero_y > 5.0, "expected player airborne, got y={hero_y}");
+    assert!(world.resource::<PlayerMotion>().flight.is_flying());
+    assert!(world.resource::<RipState>().target.is_none());
+    let monster = world.get::<Monster>(victim).expect("blasted alien");
+    assert!(matches!(monster.state, MonsterState::Knocked { .. }));
+
+    // Release Space and let the player fall gracefully back to the ground.
+    world
+        .resource_mut::<ButtonInput<KeyCode>>()
+        .release(KeyCode::Space);
+    frames(&mut app, 120);
+    let world = app.world_mut();
+    let landed_y = world
+        .query_filtered::<&Transform, With<Player>>()
+        .single(world)
+        .expect("player")
+        .translation
+        .y;
+    assert!(
+        landed_y < 1.5,
+        "expected player back on ground, got y={landed_y}"
+    );
+    assert_eq!(
+        world.resource::<PlayerMotion>().flight.phase,
+        FlightPhase::Grounded
+    );
 }

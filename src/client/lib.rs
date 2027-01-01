@@ -24,7 +24,7 @@ pub use audio::{AudioPlugin, PlaySfx};
 pub use enemy::{Monster, MonsterState};
 pub use hud::HudPlugin;
 pub use physics::GROUP_WORLD;
-pub use player::{Player, PlayerInput};
+pub use player::{Player, PlayerInput, PlayerMotion};
 pub use schedule::MatchState;
 pub use weapon::RipState;
 

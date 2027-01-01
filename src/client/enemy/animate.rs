@@ -61,20 +61,20 @@ pub fn clear_sightline(
 ) {
     let rig = rig.into_inner();
     let rip = rip.into_inner();
-    let start = rig.eye.xz();
-    let hero = player.into_inner().translation.xz();
-    let end = rip.active.map_or(hero, |a| a.focus().xz());
+    let start = rig.eye;
+    let hero = player.into_inner().translation;
+    let end = rip.active.map_or(hero, |a| a.focus());
     let segment = end - start;
     for (root, mut visibility) in &mut visuals {
         let Ok(body) = bodies.get(root.owner) else {
             continue;
         };
-        let pos = body.translation.xz();
+        let pos = body.translation;
         let along = (pos - start).dot(segment) / segment.length_squared().max(0.001);
         let nearest = start + segment * along.clamp(0., 1.);
         let subject =
             rip.active.is_some_and(|a| a.victim == root.owner) || rip.target == Some(root.owner);
-        let blocked = pos.distance(nearest) < 1.45 || pos.distance(start) < 1.7;
+        let blocked = pos.distance(nearest) < 1.55 || pos.distance(start) < 1.75;
         visibility.set_if_neq(if blocked && !subject {
             Visibility::Hidden
         } else {
