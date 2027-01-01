@@ -18,6 +18,10 @@ impl MaterialExtension for Architecture {
     fn fragment_shader() -> ShaderRef {
         CITY_SHADER.into()
     }
+
+    fn deferred_fragment_shader() -> ShaderRef {
+        CITY_SHADER.into()
+    }
 }
 
 pub struct CityRenderPlugin;

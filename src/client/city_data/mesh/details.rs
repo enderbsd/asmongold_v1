@@ -1,14 +1,42 @@
-//! Close-range trim. Only the 3×3 neighborhood builds this render-only mesh.
-use super::{Building, ChunkMesh, CityChunk, Vec2};
+//! Close-range NYC architectural trim: cornices, belt courses, corner pilasters, storefront
+//! awnings, sidewalks, HVAC chillers, and iconic cedar rooftop water towers.
+use super::{Building, ChunkMesh, CityChunk, FLOOR_HEIGHT_M, Vec2};
+use bevy_math::Vec3;
 
 type Paint = [f32; 4];
 const PAVING: Paint = [0.29, 0.285, 0.265, 1.];
 const STONE: Paint = [0.38, 0.36, 0.32, 1.];
 const ZINC: Paint = [0.19, 0.21, 0.23, 1.];
 const GRILLE: Paint = [0.048, 0.054, 0.065, 1.];
+const CEDAR: Paint = [0.29, 0.17, 0.10, 1.];
+const IRON: Paint = [0.09, 0.10, 0.11, 1.];
+const AWNING_GREEN: Paint = [0.065, 0.15, 0.09, 1.];
+const AWNING_BURGUNDY: Paint = [0.20, 0.055, 0.06, 1.];
+const AWNING_NAVY: Paint = [0.06, 0.09, 0.16, 1.];
 
 fn pos(p: Vec2, y: f32) -> [f32; 3] {
     [p.x, y, p.y]
+}
+
+fn push_tri_flat(mesh: &mut ChunkMesh, a: Vec3, b: Vec3, c: Vec3, color: Paint) {
+    let n = (b - a).cross(c - a);
+    if n.length_squared() < 1e-8 {
+        return;
+    }
+    let normal = n.normalize().to_array();
+    let v0 = mesh.push_vertex(a.to_array(), normal, [0., 0.], color);
+    let v1 = mesh.push_vertex(b.to_array(), normal, [1., 0.], color);
+    let v2 = mesh.push_vertex(c.to_array(), normal, [0.5, 1.], color);
+    mesh.indices.extend_from_slice(&[v0, v1, v2]);
+}
+
+fn push_quad_flat(mesh: &mut ChunkMesh, p: [Vec3; 4], color: Paint) {
+    let n = (p[1] - p[0]).cross(p[2] - p[0]);
+    if n.length_squared() < 1e-8 {
+        return;
+    }
+    let normal = n.normalize().to_array();
+    mesh.push_quad(p.map(|v| v.to_array()), normal, [[0.; 2]; 4], color, color);
 }
 
 // Extrude a section along the edge. Offset is positive outside. The bevel
@@ -24,37 +52,144 @@ struct Edge {
     end: Vec2,
     left: Vec2,
     right: Vec2,
-    normal: Vec2,
 }
 
 impl Edge {
     fn strip(&self, mesh: &mut ChunkMesh, a: [f32; 2], b: [f32; 2], color: Paint) {
-        let side = self.normal * (b[1] - a[1]).signum();
-        let up = (a[0] - b[0]).signum();
-        let normal = if (a[0] - b[0]).abs() < f32::EPSILON {
-            [side.x, 0., side.y]
-        } else {
-            [0., up, 0.]
-        };
-        mesh.push_quad(
-            [
-                pos(self.start + self.left * a[0], a[1]),
-                pos(self.end + self.right * a[0], a[1]),
-                pos(self.end + self.right * b[0], b[1]),
-                pos(self.start + self.left * b[0], b[1]),
-            ],
-            normal,
-            [[0.; 2]; 4],
-            color,
-            color,
-        );
+        let p = [
+            Vec3::from_array(pos(self.start + self.left * a[0], a[1])),
+            Vec3::from_array(pos(self.end + self.right * a[0], a[1])),
+            Vec3::from_array(pos(self.end + self.right * b[0], b[1])),
+            Vec3::from_array(pos(self.start + self.left * b[0], b[1])),
+        ];
+        push_quad_flat(mesh, p, color);
     }
+}
+
+fn pilaster(
+    mesh: &mut ChunkMesh,
+    at: Vec2,
+    dir: Vec2,
+    out_n: Vec2,
+    y0: f32,
+    y1: f32,
+    color: Paint,
+) {
+    let half_w = 0.24;
+    let depth = 0.16;
+    let p0 = at - dir * half_w;
+    let p1 = at + dir * half_w;
+    let f0 = p0 + out_n * depth;
+    let f1 = p1 + out_n * depth;
+    // Front face (+out_n), left side (-dir), right side (+dir), top cap (+Y).
+    push_quad_flat(
+        mesh,
+        [
+            Vec3::new(f0.x, y0, f0.y),
+            Vec3::new(f1.x, y0, f1.y),
+            Vec3::new(f1.x, y1, f1.y),
+            Vec3::new(f0.x, y1, f0.y),
+        ],
+        color,
+    );
+    push_quad_flat(
+        mesh,
+        [
+            Vec3::new(p0.x, y0, p0.y),
+            Vec3::new(f0.x, y0, f0.y),
+            Vec3::new(f0.x, y1, f0.y),
+            Vec3::new(p0.x, y1, p0.y),
+        ],
+        color,
+    );
+    push_quad_flat(
+        mesh,
+        [
+            Vec3::new(f1.x, y0, f1.y),
+            Vec3::new(p1.x, y0, p1.y),
+            Vec3::new(p1.x, y1, p1.y),
+            Vec3::new(f1.x, y1, f1.y),
+        ],
+        color,
+    );
+    push_quad_flat(
+        mesh,
+        [
+            Vec3::new(p0.x, y1, p0.y),
+            Vec3::new(p1.x, y1, p1.y),
+            Vec3::new(f1.x, y1, f1.y),
+            Vec3::new(f0.x, y1, f0.y),
+        ],
+        color,
+    );
+}
+
+fn awning(mesh: &mut ChunkMesh, start: Vec2, end: Vec2, out_n: Vec2, color: Paint) {
+    let dir = (end - start).normalize_or_zero();
+    let len = start.distance(end);
+    let inset = (len * 0.22).clamp(1.2, 4.0);
+    let a = start + dir * inset;
+    let b = end - dir * inset;
+    if a.distance(b) < 2.2 {
+        return;
+    }
+    let proj = 1.25;
+    let y_hi = 3.55;
+    let y_lo = 3.05;
+    let y_valance = 2.82;
+    let af = a + out_n * proj;
+    let bf = b + out_n * proj;
+    // Sloped top canopy + front drop valance + dark underside.
+    push_quad_flat(
+        mesh,
+        [
+            Vec3::new(af.x, y_lo, af.y),
+            Vec3::new(bf.x, y_lo, bf.y),
+            Vec3::new(b.x, y_hi, b.y),
+            Vec3::new(a.x, y_hi, a.y),
+        ],
+        color,
+    );
+    push_quad_flat(
+        mesh,
+        [
+            Vec3::new(af.x, y_valance, af.y),
+            Vec3::new(bf.x, y_valance, bf.y),
+            Vec3::new(bf.x, y_lo, bf.y),
+            Vec3::new(af.x, y_lo, af.y),
+        ],
+        color,
+    );
+    push_quad_flat(
+        mesh,
+        [
+            Vec3::new(a.x, y_hi, a.y),
+            Vec3::new(b.x, y_hi, b.y),
+            Vec3::new(bf.x, y_lo, bf.y),
+            Vec3::new(af.x, y_lo, af.y),
+        ],
+        GRILLE,
+    );
 }
 
 fn trim(mesh: &mut ChunkMesh, b: &Building) {
     let n = b.ring.len();
     let h = b.height_m;
     let rim = if b.style >= 6 { ZINC } else { STONE };
+    // Setback towers (>=100 m, wide) carry their base cornice at the podium roof height.
+    let size = b.max - b.min;
+    let has_setback = h >= 100.0 && size.min_element() >= 18.0;
+    let cornice_h = if has_setback {
+        ((h * 0.44) / FLOOR_HEIGHT_M).round().max(4.0) * FLOOR_HEIGHT_M
+    } else {
+        h
+    };
+    let awning_color = match b.style % 3 {
+        0 => AWNING_GREEN,
+        1 => AWNING_BURGUNDY,
+        _ => AWNING_NAVY,
+    };
+
     for i in 0..n {
         let start = b.ring[i];
         let end = b.ring[(i + 1) % n];
@@ -62,31 +197,125 @@ fn trim(mesh: &mut ChunkMesh, b: &Building) {
         if length < 0.2 {
             continue;
         }
+        let dir = (end - start) / length;
+        let out_n = (end - start).perp() / length;
         let edge = Edge {
             start,
             end,
             left: miter(b.ring[(i + n - 1) % n], start, end),
             right: miter(start, end, b.ring[(i + 2) % n]),
-            normal: (end - start).perp() / length,
         };
-        // The cornice casts a shadow on the top floor. Its cap returns
-        // into the roof, so a player flying over it sees a solid edge.
-        edge.strip(mesh, [0.14, h - 0.24], [0.14, h + 0.48], rim);
-        edge.strip(mesh, [0.14, h + 0.48], [-0.18, h + 0.48], rim);
-        edge.strip(mesh, [-0.18, h + 0.48], [-0.18, h], ZINC);
-        edge.strip(mesh, [0., h - 0.24], [0.14, h - 0.24], ZINC);
+        // Roof / podium cornice casting a crisp shadow on the top floor.
+        edge.strip(
+            mesh,
+            [0.16, cornice_h - 0.26],
+            [0.16, cornice_h + 0.50],
+            rim,
+        );
+        edge.strip(
+            mesh,
+            [0.16, cornice_h + 0.50],
+            [-0.18, cornice_h + 0.50],
+            rim,
+        );
+        edge.strip(mesh, [-0.18, cornice_h + 0.50], [-0.18, cornice_h], ZINC);
+        edge.strip(mesh, [0., cornice_h - 0.26], [0.16, cornice_h - 0.26], ZINC);
 
+        // Ground-floor entablature ledge + storefront canopies on masonry/mid-rise faces.
+        let floor_h = h / (h / FLOOR_HEIGHT_M).round().max(1.);
         if length > 3.5 {
-            let y = h / (h / super::FLOOR_HEIGHT_M).round().max(1.);
-            edge.strip(mesh, [0., y - 0.26], [0.48, y - 0.26], ZINC);
-            edge.strip(mesh, [0.48, y - 0.26], [0.48, y], rim);
-            edge.strip(mesh, [0.48, y], [0., y], ZINC);
+            edge.strip(mesh, [0., floor_h - 0.28], [0.46, floor_h - 0.28], ZINC);
+            edge.strip(mesh, [0.46, floor_h - 0.28], [0.46, floor_h], rim);
+            edge.strip(mesh, [0.46, floor_h], [0., floor_h], ZINC);
         }
+        if b.style <= 5 && length >= 7.5 && h >= 10.0 && (i + usize::from(b.style)) % 2 == 0 {
+            awning(mesh, start, end, out_n, awning_color);
+        }
+
+        // Intermediate horizontal belt courses every 6 floors on taller buildings.
+        if cornice_h >= 28.0 && length > 5.0 {
+            let step = FLOOR_HEIGHT_M * 6.0;
+            let mut y = step;
+            while y < cornice_h - 5.0 {
+                edge.strip(mesh, [0., y - 0.20], [0.22, y - 0.20], ZINC);
+                edge.strip(mesh, [0.22, y - 0.20], [0.22, y + 0.08], rim);
+                edge.strip(mesh, [0.22, y + 0.08], [0., y + 0.08], rim);
+                y += step;
+            }
+        }
+
+        // Vertical architectural corner piers & mid-span pilasters catching raking sun.
+        if cornice_h >= 14.0 && length >= 10.0 {
+            let pil_y0 = floor_h;
+            let pil_y1 = cornice_h - 0.26;
+            if pil_y1 > pil_y0 + 3.0 {
+                let inset = 0.65;
+                pilaster(mesh, start + dir * inset, dir, out_n, pil_y0, pil_y1, rim);
+                pilaster(mesh, end - dir * inset, dir, out_n, pil_y0, pil_y1, rim);
+                if length >= 22.0 {
+                    pilaster(mesh, start.lerp(end, 0.5), dir, out_n, pil_y0, pil_y1, rim);
+                }
+            }
+        }
+
         // Keep paving below ankle height and clear of the open combat lawn.
         if h > 7. && length > 2. {
             edge.strip(mesh, [2.25, 0.11], [0., 0.11], PAVING);
             edge.strip(mesh, [2.25, 0.01], [2.25, 0.11], STONE);
         }
+    }
+}
+
+fn water_tower(mesh: &mut ChunkMesh, center: Vec2, roof_y: f32) {
+    let leg_h = 2.5;
+    let tank_h = 3.1;
+    let cone_h = 1.25;
+    let radius = 1.60;
+    // 4 steel trestle legs supporting the cedar tank.
+    for sx in [-0.95, 0.95] {
+        for sz in [-0.95, 0.95] {
+            super::box_top(
+                mesh,
+                center + Vec2::new(sx, sz),
+                Vec2::splat(0.22),
+                roof_y,
+                roof_y + leg_h,
+                IRON,
+                IRON,
+            );
+        }
+    }
+    let y0 = roof_y + leg_h;
+    let y1 = y0 + tank_h;
+    let apex = Vec3::new(center.x, y1 + cone_h, center.y);
+    let sides = 8_u16;
+    for i in 0..sides {
+        let a0 = f32::from(i) * std::f32::consts::TAU / f32::from(sides);
+        let a1 = f32::from(i + 1) * std::f32::consts::TAU / f32::from(sides);
+        // CW in (x, z) produces +Y-up outward normals via (p1 - p0) x (p2 - p0).
+        let p0 = center + Vec2::new(a0.sin(), a0.cos()) * radius;
+        let p1 = center + Vec2::new(a1.sin(), a1.cos()) * radius;
+        push_quad_flat(
+            mesh,
+            [
+                Vec3::new(p0.x, y0, p0.y),
+                Vec3::new(p1.x, y0, p1.y),
+                Vec3::new(p1.x, y1, p1.y),
+                Vec3::new(p0.x, y1, p0.y),
+            ],
+            CEDAR,
+        );
+        // Conical zinc roof cap.
+        let r_cap = radius * 1.12;
+        let c0 = center + Vec2::new(a0.sin(), a0.cos()) * r_cap;
+        let c1 = center + Vec2::new(a1.sin(), a1.cos()) * r_cap;
+        push_tri_flat(
+            mesh,
+            Vec3::new(c0.x, y1, c0.y),
+            Vec3::new(c1.x, y1, c1.y),
+            apex,
+            ZINC,
+        );
     }
 }
 
@@ -97,8 +326,24 @@ fn plant(mesh: &mut ChunkMesh, b: &Building) {
     }
     let c = (b.min + b.max) * 0.5;
     let y = b.height_m;
-    // Keep the middle clear for the lift penthouse. Reject boxes straddling
-    // the footprint on narrow, rotated or concave roofs.
+    // Iconic NYC wooden rooftop water tower on pre-war & mid-rise roofs.
+    if b.style <= 4 && (16.0..=105.0).contains(&y) {
+        let tower_pos = c + Vec2::new(size.x * 0.22, -size.y * 0.18);
+        if b.contains_point(tower_pos, 0.)
+            && [-1.0, 1.0].into_iter().all(|x| {
+                [-1.0, 1.0]
+                    .into_iter()
+                    .all(|z| b.contains_point(tower_pos + Vec2::new(x * 2.0, z * 2.0), 0.))
+            })
+        {
+            water_tower(mesh, tower_pos, y);
+        }
+    }
+
+    // Rooftop HVAC chillers and louver units (kept clear of setbacks & narrow edges).
+    if y >= 100.0 && size.min_element() >= 18.0 {
+        return;
+    }
     for side in [-1., 1.] {
         for dz in [-3.6, 0., 3.6] {
             let p = c + Vec2::new(side * (size.x * 0.31), dz);

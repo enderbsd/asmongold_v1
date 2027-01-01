@@ -10,7 +10,9 @@ use bevy::{
         atmosphere::ScatteringMedium, light_consts::lux,
     },
     pbr::{
-        AtmosphereSettings, ScreenSpaceAmbientOcclusion, ScreenSpaceAmbientOcclusionQualityLevel,
+        AtmosphereSettings, ContactShadows, DefaultOpaqueRendererMethod,
+        ScreenSpaceAmbientOcclusion, ScreenSpaceAmbientOcclusionQualityLevel,
+        ScreenSpaceReflections,
     },
     post_process::bloom::Bloom,
     prelude::*,
@@ -25,6 +27,7 @@ pub struct LandPlugin;
 impl Plugin for LandPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Assets<ScatteringMedium>>()
+            .insert_resource(DefaultOpaqueRendererMethod::deferred())
             .insert_resource(GlobalAmbientLight {
                 brightness: 0.,
                 ..default()
@@ -100,6 +103,20 @@ fn build_land(
         ScreenSpaceAmbientOcclusion {
             quality_level: ScreenSpaceAmbientOcclusionQualityLevel::Medium,
             ..default()
+        },
+        ScreenSpaceReflections {
+            max_perceptual_roughness: 0.28..0.40,
+            thickness: 0.6,
+            linear_steps: 32,
+            linear_march_exponent: 2.0,
+            bisection_steps: 4,
+            use_secant: true,
+            ..default()
+        },
+        ContactShadows {
+            linear_steps: 12,
+            thickness: 0.12,
+            length: 0.45,
         },
         Bloom {
             intensity: 0.065,

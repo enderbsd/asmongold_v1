@@ -108,7 +108,9 @@ fn setup_city(
     }
 
     let distant = materials.add(StandardMaterial {
-        perceptual_roughness: 0.65,
+        perceptual_roughness: 0.34,
+        metallic: 0.14,
+        reflectance: 0.62,
         ..default()
     });
     for chunk in &city.map.chunks {

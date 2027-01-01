@@ -276,25 +276,24 @@ fn style_color(style: u8, seed: usize) -> [f32; 3] {
     ]
 }
 
-fn append_building(building: &Building, seed: usize, out: &mut ChunkMeshes) {
-    let ring = &building.ring;
-    let n = ring.len();
-    if n < 3 {
-        return;
-    }
-    let h = building.height_m;
-    let rgb = style_color(building.style, seed);
-    let wall_bot = [rgb[0] * 0.72, rgb[1] * 0.72, rgb[2] * 0.72, 1.0];
-    let wall_top = [rgb[0], rgb[1], rgb[2], 1.0];
-    let roof_col = [
-        (rgb[0] * 0.56 + 0.16).clamp(0., 1.),
-        (rgb[1] * 0.56 + 0.16).clamp(0., 1.),
-        (rgb[2] * 0.56 + 0.17).clamp(0., 1.),
-        1.0,
-    ];
+#[derive(Clone, Copy)]
+struct TierPaint {
+    style: u8,
+    bot: [f32; 4],
+    top: [f32; 4],
+    roof: [f32; 4],
+}
 
-    // Extrude outward-facing wall quads with real-world meter UVs.
-    let v_top = (h / FLOOR_HEIGHT_M).round().max(1.0);
+fn push_extruded_tier(
+    ring: &[Vec2],
+    y0: f32,
+    y1: f32,
+    seed: usize,
+    paint: TierPaint,
+    out: &mut ChunkMeshes,
+) {
+    let n = ring.len();
+    let v_floors = ((y1 - y0) / FLOOR_HEIGHT_M).round().max(1.0);
     for i in 0..n {
         let p0 = ring[i];
         let p1 = ring[(i + 1) % n];
@@ -303,7 +302,6 @@ fn append_building(building: &Building, seed: usize, out: &mut ChunkMeshes) {
         if len < 0.05 {
             continue;
         }
-        // Outward normal for +Y-wound polygon: d × (+Y) = (-dz, 0, dx) normalized.
         let nx = -edge.y / len;
         let nz = edge.x / len;
         let u_end = (len / BAY_WIDTH_M).round().max(1.0);
@@ -312,26 +310,25 @@ fn append_building(building: &Building, seed: usize, out: &mut ChunkMeshes) {
         )
         .expect("masked to 16 bits");
         out.wall_parameters
-            .extend([[f32::from(building.style), f32::from(stream)]; 4]);
+            .extend([[f32::from(paint.style), f32::from(stream)]; 4]);
         out.walls.push_quad(
             [
-                [p0.x, 0., p0.y],
-                [p1.x, 0., p1.y],
-                [p1.x, h, p1.y],
-                [p0.x, h, p0.y],
+                [p0.x, y0, p0.y],
+                [p1.x, y0, p1.y],
+                [p1.x, y1, p1.y],
+                [p0.x, y1, p0.y],
             ],
             [nx, 0., nz],
-            [[0., 0.], [u_end, 0.], [u_end, v_top], [0., v_top]],
-            wall_bot,
-            wall_top,
+            [[0., 0.], [u_end, 0.], [u_end, v_floors], [0., v_floors]],
+            paint.bot,
+            paint.top,
         );
     }
 
-    // Triangulate flat roof slab.
     let base_idx = u32::try_from(out.roofs.positions.len()).unwrap_or(u32::MAX);
     for &p in ring {
         out.roofs
-            .push_vertex([p.x, h, p.y], [0., 1., 0.], [0., 0.], roof_col);
+            .push_vertex([p.x, y1, p.y], [0., 1., 0.], [0., 0.], paint.roof);
     }
     for [a, b, c] in triangulate_polygon(ring) {
         let ia = base_idx + u32::try_from(a).unwrap_or(0);
@@ -339,8 +336,74 @@ fn append_building(building: &Building, seed: usize, out: &mut ChunkMeshes) {
         let ic = base_idx + u32::try_from(c).unwrap_or(0);
         out.roofs.indices.extend_from_slice(&[ia, ib, ic]);
     }
+}
 
-    // Subtle mechanical penthouse crown on taller towers for authentic skyline silhouette.
+fn inset_ring(building: &Building, scale: f32) -> Option<Vec<Vec2>> {
+    let center = (building.min + building.max) * 0.5;
+    if !building.contains_point(center, 1.0) {
+        return None;
+    }
+    let inset: Vec<Vec2> = building
+        .ring
+        .iter()
+        .map(|&p| center + (p - center) * scale)
+        .collect();
+    if inset.iter().all(|&p| building.contains_point(p, 0.0)) && signed_area_up(&inset) > 25.0 {
+        Some(inset)
+    } else {
+        None
+    }
+}
+
+fn append_building(building: &Building, seed: usize, out: &mut ChunkMeshes) {
+    let ring = &building.ring;
+    if ring.len() < 3 {
+        return;
+    }
+    let h = building.height_m;
+    let rgb = style_color(building.style, seed);
+    let wall_top = [rgb[0], rgb[1], rgb[2], 1.0];
+    let roof_col = [
+        (rgb[0] * 0.56 + 0.16).clamp(0., 1.),
+        (rgb[1] * 0.56 + 0.16).clamp(0., 1.),
+        (rgb[2] * 0.56 + 0.17).clamp(0., 1.),
+        1.0,
+    ];
+    let base_paint = TierPaint {
+        style: building.style,
+        bot: [rgb[0] * 0.72, rgb[1] * 0.72, rgb[2] * 0.72, 1.0],
+        top: wall_top,
+        roof: roof_col,
+    };
+    let upper_paint = TierPaint {
+        bot: [rgb[0] * 0.86, rgb[1] * 0.86, rgb[2] * 0.86, 1.0],
+        ..base_paint
+    };
+
+    let size = building.max - building.min;
+    if h >= 100.0
+        && size.min_element() >= 18.0
+        && let Some(mid_ring) = inset_ring(building, 0.80)
+    {
+        // Classic 1916 NYC zoning "wedding-cake" setback tiers snapped to whole floor heights.
+        let h1 = ((h * 0.44) / FLOOR_HEIGHT_M).round().max(4.0) * FLOOR_HEIGHT_M;
+        let h2 = ((h * 0.78) / FLOOR_HEIGHT_M).round().max(8.0) * FLOOR_HEIGHT_M;
+        push_extruded_tier(ring, 0., h1, seed, base_paint, out);
+        if h >= 145.0
+            && h2 > h1 + FLOOR_HEIGHT_M * 2.0
+            && h > h2 + FLOOR_HEIGHT_M * 2.0
+            && let Some(top_ring) = inset_ring(building, 0.62)
+        {
+            push_extruded_tier(&mid_ring, h1, h2, seed.wrapping_add(17), upper_paint, out);
+            push_extruded_tier(&top_ring, h2, h, seed.wrapping_add(37), upper_paint, out);
+        } else {
+            push_extruded_tier(&mid_ring, h1, h, seed.wrapping_add(17), upper_paint, out);
+        }
+    } else {
+        push_extruded_tier(ring, 0., h, seed, base_paint, out);
+    }
+
+    // Mechanical penthouse crown on taller towers + tapered steel spire on supertalls.
     if h >= 48.0 {
         append_penthouse(building, roof_col, &mut out.roofs);
     }
@@ -373,6 +436,30 @@ fn append_penthouse(b: &Building, roof_col: [f32; 4], out: &mut ChunkMesh) {
         1.0,
     ];
     box_top(out, c, Vec2::new(pw, pd), y0, y1, side_col, top_col);
+    if b.height_m >= 180.0 {
+        // Tapered broadcast spire / architectural crown mast on Manhattan supertalls.
+        let spire_h = (b.height_m * 0.11).clamp(18.0, 44.0);
+        let steel = [0.46, 0.50, 0.54, 1.0];
+        let tip = [0.64, 0.68, 0.72, 1.0];
+        box_top(
+            out,
+            c,
+            Vec2::splat(2.4),
+            y1,
+            y1 + spire_h * 0.28,
+            steel,
+            tip,
+        );
+        box_top(
+            out,
+            c,
+            Vec2::splat(0.75),
+            y1 + spire_h * 0.28,
+            y1 + spire_h,
+            tip,
+            tip,
+        );
+    }
 }
 
 fn box_top(
