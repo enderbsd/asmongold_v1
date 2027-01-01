@@ -341,11 +341,11 @@ fn neo_hold_space_launches_blasts_nearby_monster_and_blocks_air_rips() {
     let monster = world.get::<Monster>(victim).expect("blasted alien");
     assert!(matches!(monster.state, MonsterState::Knocked { .. }));
 
-    // Release Space and let the player fall gracefully back to the ground.
+    // Release Space: the climb carries on up, then the player falls gracefully back to the ground.
     world
         .resource_mut::<ButtonInput<KeyCode>>()
         .release(KeyCode::Space);
-    frames(&mut app, 120);
+    frames(&mut app, 220);
     let world = app.world_mut();
     let landed_y = world
         .query_filtered::<&Transform, With<Player>>()
@@ -383,35 +383,4 @@ fn one_long_frame_detaches_launches_and_recovers_once() {
     assert!((world.resource::<Time<Virtual>>().relative_speed() - 1.).abs() < f32::EPSILON);
     app.update();
     assert_eq!(app.world().resource::<MatchState>().ripped, 1);
-}
-
-#[test]
-fn shoulder_sweeps_stay_inside_the_arena_and_restore_view() {
-    for left in [false, true] {
-        let mut app = arena();
-        let world = app.world_mut();
-        world.resource_mut::<PlayerInput>().left_shoulder = left;
-        world
-            .query_filtered::<&mut Transform, With<Player>>()
-            .single_mut(world)
-            .expect("player")
-            .translation
-            .x = if left { -39.1 } else { 39.1 };
-        frames(&mut app, 3);
-        start_rip(&mut app);
-        for _ in 0..48 {
-            app.update();
-            let world = app.world_mut();
-            let camera = world
-                .query_filtered::<&Transform, With<Camera3d>>()
-                .single(world)
-                .expect("camera");
-            assert!(camera.translation.x.abs() < combat::EDGE);
-            assert!(camera.rotation.is_finite());
-        }
-        let input = app.world().resource::<PlayerInput>();
-        assert_eq!(input.left_shoulder, left);
-        assert!(!input.first_person);
-        assert!(app.world().resource::<RipState>().active.is_none());
-    }
 }

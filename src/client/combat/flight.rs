@@ -9,7 +9,6 @@ pub const TAKEOFF_DURATION: f32 = 0.30;
 pub const TAKEOFF_SPEED: f32 = 26.0;
 pub const FLIGHT_CRUISE_SPEED: f32 = 16.5;
 pub const FLIGHT_BOOST_SPEED: f32 = 29.0;
-pub const FLIGHT_ALTITUDE_MAX: f32 = 46.0;
 pub const FLIGHT_BLAST_RADIUS: f32 = 7.2;
 pub const LANDING_DURATION: f32 = 0.28;
 pub const JUMP_SPEED: f32 = 7.2;
@@ -22,7 +21,6 @@ pub struct FlightConfig {
     pub takeoff_speed: f32,
     pub cruise_speed: f32,
     pub boost_speed: f32,
-    pub altitude_max: f32,
     pub blast_radius: f32,
     pub landing_duration: f32,
     pub jump_speed: f32,
@@ -37,7 +35,6 @@ impl Default for FlightConfig {
             takeoff_speed: TAKEOFF_SPEED,
             cruise_speed: FLIGHT_CRUISE_SPEED,
             boost_speed: FLIGHT_BOOST_SPEED,
-            altitude_max: FLIGHT_ALTITUDE_MAX,
             blast_radius: FLIGHT_BLAST_RADIUS,
             landing_duration: LANDING_DURATION,
             jump_speed: JUMP_SPEED,
@@ -96,7 +93,6 @@ pub struct FlightInput {
     pub space: SpaceState,
     pub boost_held: bool,
     pub grounded: bool,
-    pub altitude: f32,
     pub move_axes: Vec3,
     pub look_forward: Vec3,
     pub look_right: Vec3,
@@ -290,14 +286,9 @@ impl FlightState {
     fn step_takeoff(&mut self, dt: f32, input: FlightInput, mut timer: f32, tick: &mut FlightTick) {
         let cfg = self.config;
         timer -= dt;
-        let u = 1. - (timer / cfg.takeoff_duration).clamp(0., 1.);
-        let climb = cfg.takeoff_speed * (1. - 0.55 * u);
         let steer = input.look_forward.with_y(0.).normalize_or_zero() * (-input.move_axes.z * 6.0)
             + input.look_right.with_y(0.).normalize_or_zero() * (input.move_axes.x * 5.0);
-        self.velocity = Vec3::new(steer.x, climb, steer.z);
-        if input.altitude >= cfg.altitude_max && self.velocity.y > 0. {
-            self.velocity.y = 0.;
-        }
+        self.velocity = Vec3::new(steer.x, cfg.takeoff_speed, steer.z);
         tick.override_vel = Some(self.velocity);
         if !input.space.held() {
             self.phase = FlightPhase::Falling {
@@ -326,20 +317,17 @@ impl FlightState {
         let forward = input.look_forward.try_normalize().unwrap_or(Vec3::NEG_Z);
         let right = input.look_right.try_normalize().unwrap_or(Vec3::X);
         let raw_dir = forward * -input.move_axes.z + right * input.move_axes.x;
-        let max_speed = if input.boost_held {
-            cfg.boost_speed
-        } else {
-            cfg.cruise_speed
-        };
-        let mut target = raw_dir.normalize_or_zero() * max_speed;
-        if raw_dir.length_squared() < 0.01 && input.altitude < 2.2 {
-            target.y = 2.4;
+        // Steering flies toward where you look; without it you coast, so holding Space alone keeps the takeoff climb.
+        if raw_dir.length_squared() >= 0.01 {
+            let (max_speed, accel) = if input.boost_held {
+                (cfg.boost_speed, 34.)
+            } else {
+                (cfg.cruise_speed, 24.)
+            };
+            self.velocity = self
+                .velocity
+                .move_towards(raw_dir.normalize() * max_speed, accel * dt);
         }
-        if input.altitude >= cfg.altitude_max && target.y > 0. {
-            target.y = 0.;
-        }
-        let accel = if input.boost_held { 34. } else { 24. };
-        self.velocity = self.velocity.move_towards(target, accel * dt);
         let target_bank = (-input.move_axes.x * 0.45).clamp(-0.5, 0.5);
         bank += (target_bank - bank) * (8.5 * dt).min(1.);
         self.phase = FlightPhase::Flying {

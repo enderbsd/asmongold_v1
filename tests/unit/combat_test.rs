@@ -1,20 +1,19 @@
 use combat::{
-    DashState, EDGE, FLIGHT_ALTITUDE_MAX, FLIGHT_BLAST_RADIUS, FLIGHT_BOOST_SPEED,
-    FLIGHT_CHARGE_TIME, FinisherDeck, FinisherKind, FlightConfig, FlightInput, FlightPhase,
-    FlightState, JUMP_SPEED, MONSTER_COUNT, RipPhase, RipSequence, STEP, SpaceState, TAKEOFF_SPEED,
-    Vec2, Vec3, blitz_knockback, movement::replacement, radial_knockback, spawn_positions,
-    vertical_speed,
+    DashState, FLIGHT_BLAST_RADIUS, FLIGHT_BOOST_SPEED, FLIGHT_CHARGE_TIME, FinisherDeck,
+    FinisherKind, FlightConfig, FlightInput, FlightPhase, FlightState, JUMP_SPEED, MONSTER_COUNT,
+    RipPhase, RipSequence, STEP, SpaceState, TAKEOFF_SPEED, Vec2, Vec3, blitz_knockback,
+    movement::{ARRIVAL_RADIUS, replacement},
+    radial_knockback, spawn_positions, vertical_speed,
 };
 use std::time::Duration;
 
 #[test]
-fn spawns_spaced_towering_monsters_inside_arena() {
+fn spawns_spaced_towering_monsters_around_the_start() {
     let spots = spawn_positions(MONSTER_COUNT);
     assert_eq!(spots.len(), usize::from(MONSTER_COUNT));
     assert_eq!(MONSTER_COUNT, 18);
     for (i, pos) in spots.iter().enumerate() {
         assert!(pos.length() >= 8.0, "too close to player start: {pos}");
-        assert!(pos.abs().max_element() < EDGE - 3.5, "outside arena: {pos}");
         for other in &spots[..i] {
             assert!(
                 pos.distance(*other) >= 3.5,
@@ -111,14 +110,14 @@ fn a_long_frame_cannot_skip_or_repeat_the_snap_or_release() {
 }
 
 #[test]
-fn replacements_keep_clear_of_the_player_and_each_other() {
+fn replacements_arrive_behind_the_player_clear_of_each_other() {
     let mut crowd = spawn_positions(MONSTER_COUNT);
-    let player = Vec2::new(0., 2.);
+    let player = Vec2::new(500., -300.);
+    let first = replacement(player, Vec2::NEG_Y, &crowd).expect("free ring site");
+    assert!(first.distance(player + Vec2::Y * ARRIVAL_RADIUS) < 1e-3);
     for i in 0..1000 {
-        let spot = replacement(player, Vec2::NEG_Y, &crowd).expect("free perimeter site");
-        assert!(spot.y > player.y);
-        assert!(spot.distance(player) >= 8.);
-        assert!(spot.abs().max_element() < EDGE);
+        let spot = replacement(player, Vec2::NEG_Y, &crowd).expect("free ring site");
+        assert!((spot.distance(player) - ARRIVAL_RADIUS).abs() < 1e-3);
         assert!(crowd.iter().all(|p| spot.distance(*p) >= 2.4));
         crowd[i % usize::from(MONSTER_COUNT)] = spot;
     }
@@ -129,7 +128,6 @@ fn flight_input(space: SpaceState, grounded: bool) -> FlightInput {
         space,
         boost_held: false,
         grounded,
-        altitude: if grounded { 0. } else { 10. },
         move_axes: Vec3::ZERO,
         look_forward: Vec3::NEG_Z,
         look_right: Vec3::X,
@@ -198,16 +196,6 @@ fn neo_charge_launches_into_flight_and_releasing_space_lands_gracefully() {
     ));
     assert!(flight.bank_angle() < -0.1);
     assert!(flight.velocity.length() > FLIGHT_BOOST_SPEED * 0.5);
-
-    // Ceiling clamp prevents rising above FLIGHT_ALTITUDE_MAX.
-    let mut high = flight_input(SpaceState::Held, false);
-    high.altitude = FLIGHT_ALTITUDE_MAX + 2.;
-    high.move_axes = Vec3::new(0., 0., -1.);
-    high.look_forward = Vec3::Y;
-    for _ in 0..40 {
-        flight.step(STEP, high, 0.);
-    }
-    assert!(flight.velocity.y <= 0.1);
 
     // Releasing space enters falling from flight, then touching down triggers graceful landing.
     flight.step(STEP, flight_input(SpaceState::Released, false), -4.);
@@ -301,4 +289,19 @@ fn custom_flight_config_overrides_charge_duration_and_takeoff_speed() {
         }
     }
     assert!(boom);
+}
+
+#[test]
+fn holding_space_alone_keeps_the_takeoff_climb() {
+    let mut flight = FlightState::default();
+    flight.step(STEP, flight_input(SpaceState::JustPressed, true), 0.);
+    while !matches!(flight.phase, FlightPhase::Takeoff { .. }) {
+        flight.step(STEP, flight_input(SpaceState::Held, true), 0.);
+    }
+    let climb = Vec3::new(0., TAKEOFF_SPEED, 0.);
+    for _ in 0..600 {
+        let tick = flight.step(STEP, flight_input(SpaceState::Held, false), 0.);
+        assert_eq!(tick.override_vel, Some(climb));
+    }
+    assert!(matches!(flight.phase, FlightPhase::Flying { .. }));
 }

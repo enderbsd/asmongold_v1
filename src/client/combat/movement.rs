@@ -1,18 +1,20 @@
-//! Locomotion math: jump/gravity, evade dash cooldowns, and arena encounter spawn ring.
+//! Locomotion math: jump/gravity, evade dash cooldowns, and where aliens arrive on the open land.
 
-use crate::{DASH_COOLDOWN, DASH_DURATION, DASH_SPEED, EDGE};
+use crate::{DASH_COOLDOWN, DASH_DURATION, DASH_SPEED};
 use bevy_math::Vec2;
 
-/// Spaced alien arena ring layout for towering brutes.
+/// How far from the player a replacement alien arrives.
+pub const ARRIVAL_RADIUS: f32 = 34.;
+
+/// The opening crowd: a golden-angle spiral around the player's start.
 #[must_use]
 pub fn spawn_positions(count: u16) -> Vec<Vec2> {
-    let limit = Vec2::splat(EDGE - 5.0);
     (0..count)
         .map(|index| {
             let i = f32::from(index);
             let angle = i * 2.399_963_1;
             let radius = (74. + 36. * i).sqrt();
-            (Vec2::new(angle.sin(), -angle.cos()) * radius).clamp(-limit, limit)
+            Vec2::new(angle.sin(), -angle.cos()) * radius
         })
         .collect()
 }
@@ -66,24 +68,23 @@ impl DashState {
     }
 }
 
-/// Search the clear strip outside the monoliths. Prefer a spot behind the camera,
-/// then maximise clearance. Returns None if the entire perimeter is occupied.
+/// Search a ring of `ARRIVAL_RADIUS` around the player. Prefer a spot behind the camera,
+/// then maximise clearance. Returns None if the entire ring is occupied.
 #[must_use]
 pub fn replacement(player: Vec2, forward: Vec2, occupied: &[Vec2]) -> Option<Vec2> {
     let mut best = None;
     let mut score = f32::NEG_INFINITY;
     for i in 0..96_u16 {
         let dir = Vec2::from_angle(f32::from(i) * std::f32::consts::TAU / 96.);
-        let spot = dir * ((EDGE - 3.) / dir.abs().max_element());
-        let delta = spot - player;
+        let spot = player + dir * ARRIVAL_RADIUS;
         let clearance = occupied
             .iter()
             .map(|p| spot.distance(*p))
             .fold(12., f32::min);
-        if clearance < 2.4 || delta.length() < 8. {
+        if clearance < 2.4 {
             continue;
         }
-        let rank = clearance - 16. * delta.normalize().dot(forward) - 0.05 * delta.length();
+        let rank = clearance - 16. * dir.dot(forward);
         if rank > score {
             score = rank;
             best = Some(spot);

@@ -160,7 +160,6 @@ pub fn step_locomotion(
             space,
             boost_held,
             grounded,
-            altitude: (pose.translation.y - PLAYER_START.y).max(0.),
             move_axes,
             look_forward: look * Vec3::NEG_Z,
             look_right: look * Vec3::X,

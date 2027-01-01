@@ -1,22 +1,22 @@
 #![forbid(unsafe_code)]
-mod arena;
 mod audio;
 mod enemy;
 mod events;
 mod hud;
 mod kit;
+mod land;
 mod physics;
 mod player;
 mod schedule;
 mod vfx;
 mod weapon;
 
-use arena::ArenaPlugin;
 use bevy::prelude::*;
 use bevy_rapier3d::prelude::*;
 use combat::{HZ, STEP};
 use enemy::EnemyPlugin;
 use events::EventsPlugin;
+use land::LandPlugin;
 use physics::PhysicsVisualPlugin;
 use player::PlayerPlugin;
 use schedule::SchedulePlugin;
@@ -32,7 +32,7 @@ pub use player::{MovementConfig, Player, PlayerInput, PlayerMotion};
 pub use schedule::{ArenaScoped, MatchState};
 pub use weapon::RipState;
 
-/// Complete arena simulation, usable without a renderer, audio device or window backend.
+/// Complete game simulation, usable without a renderer, audio device or window backend.
 pub struct GameplayPlugin;
 
 impl Plugin for GameplayPlugin {
@@ -47,7 +47,7 @@ impl Plugin for GameplayPlugin {
                 EventsPlugin,
                 SchedulePlugin,
                 PhysicsVisualPlugin,
-                ArenaPlugin,
+                LandPlugin,
                 VfxPlugin,
                 PlayerPlugin,
                 EnemyPlugin,

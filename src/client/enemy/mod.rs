@@ -97,7 +97,7 @@ fn replenish_on_snap(
         } = *ev
         {
             let spot = replacement(hero_xz, forward.xz(), &occupied)
-                .expect("the crowd cannot cover all 96 perimeter sites");
+                .expect("the crowd cannot cover all 96 ring sites");
             rig::spawn_one(&mut commands, kit, ripped as usize, spot);
             occupied.push(spot);
         }

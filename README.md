@@ -1,9 +1,9 @@
 # SuperMa'am · Swarm
 
 A single-player Rust and Bevy combat prototype. Eighteen aliens close in on you
-across a flat desert arena. They crowd around you without attacking. Face one
+across endless flat desert. They crowd around you without attacking. Face one
 and click when the reticle turns gold to rip out its chest arm. Each rip adds
-one to the counter and brings in a replacement near the edge of the arena.
+one to the counter and brings in a replacement behind you.
 
 ## Play
 
