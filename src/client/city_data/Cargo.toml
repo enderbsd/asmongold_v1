@@ -1,0 +1,12 @@
+[package]
+name = "city_data"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[lib]
+path = "lib.rs"
+
+[dependencies]
+bevy_math = "=0.20.1"

@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 mod audio;
+mod city;
 mod enemy;
 mod events;
 mod hud;
@@ -13,6 +14,7 @@ mod weapon;
 
 use bevy::prelude::*;
 use bevy_rapier3d::prelude::*;
+use city::CityPlugin;
 use combat::{HZ, STEP};
 use enemy::EnemyPlugin;
 use events::EventsPlugin;
@@ -48,6 +50,7 @@ impl Plugin for GameplayPlugin {
                 SchedulePlugin,
                 PhysicsVisualPlugin,
                 LandPlugin,
+                CityPlugin,
                 VfxPlugin,
                 PlayerPlugin,
                 EnemyPlugin,

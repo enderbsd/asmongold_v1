@@ -184,7 +184,7 @@ fn neo_charge_launches_into_flight_and_releasing_space_lands_gracefully() {
     assert!(flight.blocks_combat());
 
     // Climb out of takeoff into active 3D flight with boost + right strafe bank.
-    for _ in 0..30 {
+    for _ in 0..50 {
         let mut inp = flight_input(SpaceState::Held, false);
         inp.boost_held = true;
         inp.move_axes = Vec3::new(1., 0., -1.);

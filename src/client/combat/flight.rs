@@ -6,9 +6,9 @@ use bevy_math::Vec3;
 pub const FLIGHT_CHARGE_TIME: f32 = 1.25;
 pub const TAP_JUMP_WINDOW: f32 = 0.18;
 pub const TAKEOFF_DURATION: f32 = 0.30;
-pub const TAKEOFF_SPEED: f32 = 26.0;
-pub const FLIGHT_CRUISE_SPEED: f32 = 16.5;
-pub const FLIGHT_BOOST_SPEED: f32 = 29.0;
+pub const TAKEOFF_SPEED: f32 = 34.0;
+pub const FLIGHT_CRUISE_SPEED: f32 = 28.0;
+pub const FLIGHT_BOOST_SPEED: f32 = 85.0;
 pub const FLIGHT_BLAST_RADIUS: f32 = 7.2;
 pub const LANDING_DURATION: f32 = 0.28;
 pub const JUMP_SPEED: f32 = 7.2;
@@ -320,9 +320,9 @@ impl FlightState {
         // Steering flies toward where you look; without it you coast, so holding Space alone keeps the takeoff climb.
         if raw_dir.length_squared() >= 0.01 {
             let (max_speed, accel) = if input.boost_held {
-                (cfg.boost_speed, 34.)
+                (cfg.boost_speed, 95.)
             } else {
-                (cfg.cruise_speed, 24.)
+                (cfg.cruise_speed, 42.)
             };
             self.velocity = self
                 .velocity

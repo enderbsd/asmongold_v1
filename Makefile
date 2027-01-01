@@ -13,7 +13,7 @@ $(wordlist 2,$(words $(MAKECMDGOALS)),$(MAKECMDGOALS)): ; @:
 else
 
 # A file a family of targets, named for it; help lists them in this order.
-FAMILIES := check client release ci
+FAMILIES := check client city release ci
 include Makefile.build $(FAMILIES:%=Makefile.%)
 
 # Each target and the variables it takes: what follows its `## `.

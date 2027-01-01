@@ -13,11 +13,15 @@ rust_binary(
 
 rust_library(
     name = "gameplay",
-    compile_data = ["Cargo.toml"],
+    compile_data = [
+        "Cargo.toml",
+        "//assets:nyc.city",
+    ],
     visibility = ["//tests/unit:__pkg__"],
     srcs = glob(
         ["**/*.rs"],
         exclude = [
+            "city_data/**",
             "combat/**",
             "main.rs",
             "menu/**",
@@ -26,6 +30,7 @@ rust_library(
     crate_root = "lib.rs",
     deps = [
         ":combat",
+        "//src/client/city_data",
         "//src/client/menu",
         "@crates//:bevy",
         "@crates//:bevy_rapier3d",

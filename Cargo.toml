@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["src/client", "src/client/combat", "src/client/menu", "tools/jamzip", "tools/suite"]
+members = ["src/client", "src/client/city_data", "src/client/combat", "src/client/menu", "tools/citybake", "tools/jamzip", "tools/suite"]
 
 [workspace.package]
 edition = "2024"

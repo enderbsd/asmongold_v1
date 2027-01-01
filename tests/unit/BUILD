@@ -2,6 +2,13 @@ load("@rules_rust//rust:defs.bzl", "rust_test")
 load("//bazel:platform.bzl", "platform_binaries")
 
 rust_test(
+    name = "city_test",
+    compile_data = ["//assets:nyc.city"],
+    srcs = ["city_test.rs"],
+    deps = ["//src/client/city_data"],
+)
+
+rust_test(
     name = "combat_test",
     srcs = ["combat_test.rs"],
     deps = ["//src/client:combat"],

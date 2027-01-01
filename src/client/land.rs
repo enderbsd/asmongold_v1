@@ -1,25 +1,24 @@
-//! Endless flat desert: sky, sunlight, fog, the world camera, and ground without an edge.
+//! Manhattan sky, sunlight, river water plane, skyline atmospheric fog, and world camera.
 
 use crate::{
-    kit::{Kit, SAND, color},
+    kit::{Kit, color},
     physics::GROUP_WORLD,
     schedule::WorldCamera,
 };
 use bevy::{core_pipeline::tonemapping::Tonemapping, prelude::*};
 use bevy_rapier3d::prelude::*;
 
-/// Side of the ground mesh that rides under the camera. The camera draws out to its edge, so from any height the
-/// ground runs to the horizon (Bevy's depth is infinite reverse-Z: a far `far` costs no precision).
-const GROUND_SIZE: f32 = 200_000.;
+/// Wide river/harbor ocean plane riding under the camera beneath the Manhattan island mesh.
+const WATER_SIZE: f32 = 24_000.;
 
 pub struct LandPlugin;
 
 impl Plugin for LandPlugin {
     fn build(&self, app: &mut App) {
-        app.insert_resource(ClearColor(Color::srgb_u8(110, 192, 221)))
+        app.insert_resource(ClearColor(Color::srgb_u8(122, 184, 224)))
             .insert_resource(GlobalAmbientLight {
-                color: Color::srgb_u8(208, 230, 255),
-                brightness: 440.,
+                color: Color::srgb_u8(205, 224, 248),
+                brightness: 520.,
                 ..default()
             })
             .add_systems(Startup, build_land)
@@ -27,7 +26,7 @@ impl Plugin for LandPlugin {
     }
 }
 
-/// The visible ground: one flat colour, kept under the camera so its edge is never in view.
+/// Endless harbor water plane riding beneath the camera below the island landmass.
 #[derive(Component)]
 struct Ground;
 
@@ -37,8 +36,19 @@ fn build_land(
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
     let kit = Kit::new(&mut meshes, &mut materials);
-    let plane = meshes.add(Plane3d::default().mesh().size(GROUND_SIZE, GROUND_SIZE));
-    commands.spawn((Ground, kit.part(&plane, SAND, Transform::IDENTITY)));
+    let plane = meshes.add(Plane3d::default().mesh().size(WATER_SIZE, WATER_SIZE));
+    let water = materials.add(StandardMaterial {
+        base_color: color(0x28_5c_7f),
+        perceptual_roughness: 0.35,
+        metallic: 0.12,
+        ..default()
+    });
+    commands.spawn((
+        Ground,
+        Mesh3d(plane),
+        MeshMaterial3d(water),
+        Transform::from_xyz(0., -0.05, 0.),
+    ));
     commands.spawn((
         RigidBody::Fixed,
         Collider::halfspace(Vec3::Y).expect("up is a unit normal"),
@@ -48,12 +58,12 @@ fn build_land(
     ));
     commands.spawn((
         DirectionalLight {
-            illuminance: 13_800.,
+            illuminance: 16_000.,
             shadow_maps_enabled: true,
-            color: color(0xff_ec_d5),
+            color: color(0xff_f1_df),
             ..default()
         },
-        Transform::from_xyz(-10., 16., 8.).looking_at(Vec3::ZERO, Vec3::Y),
+        Transform::from_xyz(-120., 220., 95.).looking_at(Vec3::ZERO, Vec3::Y),
     ));
     commands.spawn((
         WorldCamera,
@@ -62,15 +72,15 @@ fn build_land(
         Msaa::Off,
         Projection::Perspective(PerspectiveProjection {
             fov: 70_f32.to_radians(),
-            near: 0.04,
-            far: GROUND_SIZE * 0.5,
+            near: 0.06,
+            far: 12_000.,
             ..default()
         }),
         DistanceFog {
-            color: color(0xff_dd_bd),
+            color: color(0xb4_d4_ea),
             falloff: FogFalloff::Linear {
-                start: 16.,
-                end: 94.,
+                start: 550.,
+                end: 4_800.,
             },
             ..default()
         },
@@ -82,5 +92,5 @@ fn follow_camera(
     camera: Single<&Transform, (With<WorldCamera>, Without<Ground>)>,
     ground: Single<&mut Transform, With<Ground>>,
 ) {
-    ground.into_inner().translation = camera.into_inner().translation.with_y(0.);
+    ground.into_inner().translation = camera.into_inner().translation.with_y(-0.05);
 }

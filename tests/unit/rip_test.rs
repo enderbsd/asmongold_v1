@@ -345,7 +345,7 @@ fn neo_hold_space_launches_blasts_nearby_monster_and_blocks_air_rips() {
     world
         .resource_mut::<ButtonInput<KeyCode>>()
         .release(KeyCode::Space);
-    frames(&mut app, 220);
+    frames(&mut app, 280);
     let world = app.world_mut();
     let landed_y = world
         .query_filtered::<&Transform, With<Player>>()

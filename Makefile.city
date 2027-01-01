@@ -1,0 +1,20 @@
+NYC_CACHE := .cache/nyc
+NYC_BLDGS := $(NYC_CACHE)/buildings
+NYC_BOROUGH := $(NYC_CACHE)/borough.geojson
+NYC_PARKS := $(NYC_CACHE)/parks.geojson
+NYC_BLDG_API := https://services6.arcgis.com/yG5s3afENB5iO9fj/arcgis/rest/services/BUILDING_view/FeatureServer/0/query
+NYC_BORO_API := https://services5.arcgis.com/GfwWNkhOj9bNBqoJ/arcgis/rest/services/NYC_Borough_Boundary/FeatureServer/0/query
+NYC_PARK_API := https://services6.arcgis.com/yG5s3afENB5iO9fj/arcgis/rest/services/NYC_Parks_Merged/FeatureServer/0/query
+
+city-bake: ## Fetch official NYC OTI/DCP GeoJSON for Manhattan and bake assets/nyc.city
+	$(pinned)
+	@mkdir -p $(NYC_BLDGS) assets
+	@echo "Fetching Manhattan shoreline and parks..."
+	@[ -s "$(NYC_BOROUGH)" ] || curl -fsSL "$(NYC_BORO_API)?where=BoroCode=1&outFields=BoroName&f=geojson" -o "$(NYC_BOROUGH)"
+	@[ -s "$(NYC_PARKS)" ] || curl -fsSL "$(NYC_PARK_API)?where=1=1&geometry=-74.02,40.70,-73.90,40.88&geometryType=esriGeometryEnvelope&inSR=4326&spatialRel=esriSpatialRelIntersects&f=geojson" -o "$(NYC_PARKS)"
+	@echo "Fetching Manhattan buildings (45k footprints in 2k pages)..."
+	@seq 0 2000 46000 | xargs -P 8 -I{} bash -c 'f="$(NYC_BLDGS)/page_{}.geojson"; [ -s "$$f" ] || curl -fsSL "$(NYC_BLDG_API)?where=BIN>=1000000+AND+BIN<2000000&outFields=BIN,HEIGHT_ROOF,CONSTRUCTION_YEAR&orderByFields=OBJECTID&resultRecordCount=2000&resultOffset={}&f=geojson" -o "$$f"'
+	$(call bazel-build,//tools/citybake)
+	$(BUILD_ALL_BIN)/tools/citybake/citybake "$(NYC_BLDGS)" "$(NYC_BOROUGH)" "$(NYC_PARKS)" assets/nyc.city
+
+.PHONY: city-bake
