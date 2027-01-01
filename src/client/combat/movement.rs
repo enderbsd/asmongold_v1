@@ -67,10 +67,10 @@ impl DashState {
 }
 
 /// Search the clear strip outside the monoliths. Prefer a spot behind the camera,
-/// then maximise separation from the player and the rest of the crowd.
+/// then maximise clearance. Returns None if the entire perimeter is occupied.
 #[must_use]
-pub fn replacement(player: Vec2, forward: Vec2, occupied: &[Vec2]) -> Vec2 {
-    let mut best = Vec2::ZERO;
+pub fn replacement(player: Vec2, forward: Vec2, occupied: &[Vec2]) -> Option<Vec2> {
+    let mut best = None;
     let mut score = f32::NEG_INFINITY;
     for i in 0..96_u16 {
         let dir = Vec2::from_angle(f32::from(i) * std::f32::consts::TAU / 96.);
@@ -86,7 +86,7 @@ pub fn replacement(player: Vec2, forward: Vec2, occupied: &[Vec2]) -> Vec2 {
         let rank = clearance - 16. * delta.normalize().dot(forward) - 0.05 * delta.length();
         if rank > score {
             score = rank;
-            best = spot;
+            best = Some(spot);
         }
     }
     best

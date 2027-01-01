@@ -107,7 +107,7 @@ fn replacements_keep_clear_of_the_player_and_each_other() {
     let mut crowd = spawn_positions(MONSTER_COUNT);
     let player = Vec2::new(0., 2.);
     for i in 0..1000 {
-        let spot = replacement(player, Vec2::NEG_Y, &crowd);
+        let spot = replacement(player, Vec2::NEG_Y, &crowd).expect("free perimeter site");
         assert!(spot.y > player.y);
         assert!(spot.distance(player) >= 8.);
         assert!(spot.abs().max_element() < EDGE);

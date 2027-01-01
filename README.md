@@ -1,37 +1,55 @@
-# Asmongold v1 · Swarm
+# SuperMa'am · Swarm
 
-A native, single-player Bevy and Rust prototype. All 1,000 monsters spawn together on
-a flat 120 × 120 metre field. They move toward you and deal no damage. Punch through
-the crowd to clear the field. A single swing can send several nearby monsters flying.
+A single-player Rust and Bevy combat prototype. Eighteen aliens close in on you
+across a flat desert arena. They crowd around you without attacking. Face one
+and click when the reticle turns gold to rip out its chest arm. Each rip adds
+one to the counter and brings in a replacement near the edge of the arena.
 
 ## Play
 
 Run `make client-run` on x86-64 Linux with Nix, flakes, X11 and a graphics driver.
-On Windows, extract `dist/swarm.zip` and launch `swarm.exe`. No server or extra
-assets are required. The first build downloads toolchains and compiles Bevy.
+On Windows, extract `dist/swarm.zip` and launch `swarm.exe`. The game runs offline.
+The first build downloads toolchains and compiles Bevy.
 
 | Action | Control |
 | --- | --- |
-| Capture the mouse or resume | Left click |
-| Turn | Mouse |
-| Punch repeatedly | Hold left mouse after capture |
-| Move, sprint, jump | WASD, left Shift, Space |
-| Toggle first person | V |
+| Look | Mouse |
+| Rip one chest arm | Left click |
+| Move | WASD |
+| Dash, then sprint | Press and hold left Shift |
+| Jump | Space |
+| Toggle first person or over the shoulder | V |
 | Switch shoulders | Q |
-| Pause and release the mouse | Esc |
-| Reset all 1,000 monsters | Enter |
+| Pause or resume | Esc |
+| Resume after losing focus | Left click |
+| Reset the arena and counter | Enter |
+
+Each click commits to a 1.3-second sequence. A miss does nothing. Holding the
+button or clicking during a rip won't queue another one.
+
+## Timing
+
+| Real time | Action | World speed |
+| --- | --- | --- |
+| 0–180 ms | Close in and grab | 1× |
+| 180–600 ms | Brace and stretch the arm | 1× to 0.25× |
+| 600–670 ms | Snap, camera kick and burst | Frozen |
+| 670–1060 ms | Pull the arm free as the victim flies back | 0.18× |
+| 1060–1300 ms | Toss the arm and return control | 0.18× to 1× |
+
+The hands and camera use the real-time sequence in `src/client/combat/rip.rs`.
+Rapier advances in 60 Hz simulation steps with four substeps. The launched alien
+and discarded arm collide only with the environment. Each disappears after
+three seconds of simulation time.
 
 ## Development
 
-- `make check` runs rustfmt, Clippy and the tests in `tests/unit`.
+- `make check` runs rustfmt, Clippy and all tests, including the headless arena.
+- `make check TARGET=//tests/unit:rip_test` runs the Bevy and Rapier gameplay tests.
 - `make client-build` builds the native Linux game.
 - `make release-zip` cross-compiles and validates the Windows ZIP.
 - `make release-inspect ZIP=path` checks an existing Windows archive.
 - `make ci` runs checks and the release build locally without uploading anything.
-
-Rapier handles the player and field boundary at 120 Hz. Monsters move on the XZ plane.
-A spatial grid limits separation checks to nearby monsters at 30 Hz. Each monster
-uses one of four shared meshes. Both views use the same directional punch test.
 
 This is a disposable prototype. Only tooling may carry over to the jam entry, with
 reuse disclosed. Pushing a `v*` tag publishes the checked Windows build to

@@ -4,7 +4,7 @@ use crate::{
     arena::{ICHOR, Kit},
     audio::{PlaySfx, Sfx},
     enemy::{self, CHEST_SOCKET_LOCAL, Monster, MonsterState},
-    physics::{GROUP_LOOSE_ARM, GROUP_WORLD},
+    physics::{GROUP_DEBRIS, GROUP_WORLD},
     player::{CameraKick, Player, PlayerInput},
     schedule::MatchState,
     vfx::SpawnBurst,
@@ -114,7 +114,7 @@ fn grab(
 fn snap(commands: &mut Commands, scene: &mut Scene<'_, '_>, rip: Action, state: &mut MatchState) {
     let (_, mut victim, _) = scene.enemies.get_mut(rip.victim).expect("locked victim");
     victim.state = MonsterState::Dying;
-    let world_only = CollisionGroups::new(GROUP_LOOSE_ARM, GROUP_WORLD);
+    let world_only = CollisionGroups::new(GROUP_DEBRIS, GROUP_WORLD);
     commands.entity(rip.victim).insert((
         Lifetime::new(),
         GravityScale(1.),
@@ -144,7 +144,8 @@ fn snap(commands: &mut Commands, scene: &mut Scene<'_, '_>, rip: Action, state: 
         .iter()
         .map(|(_, _, t)| t.translation.xz())
         .collect();
-    let spot = replacement(scene.hero.translation.xz(), rip.forward.xz(), &occupied);
+    let spot = replacement(scene.hero.translation.xz(), rip.forward.xz(), &occupied)
+        .expect("the crowd cannot cover all 96 perimeter sites");
     enemy::replace(commands, &scene.kit, state.ripped as usize, spot);
 }
 
@@ -159,7 +160,7 @@ fn discard(commands: &mut Commands, rip: Action) {
             Quat::IDENTITY,
             Collider::capsule_z(0.7, 0.17),
         )]),
-        CollisionGroups::new(GROUP_LOOSE_ARM, GROUP_WORLD),
+        CollisionGroups::new(GROUP_DEBRIS, GROUP_WORLD),
         Velocity {
             linear: across * 8.5 + Vec3::Y * 3.8 + rip.forward * 2.,
             angular: Vec3::Y * 9. + rip.forward * 5.,

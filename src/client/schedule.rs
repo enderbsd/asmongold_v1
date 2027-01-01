@@ -82,8 +82,8 @@ impl Plugin for SchedulePlugin {
             .add_systems(OnEnter(Screen::Playing), emit_reset)
             .add_systems(
                 RunFixedMainLoop,
-                (emit_reset.run_if(input_just_pressed(KeyCode::Enter)),)
-                    .chain()
+                emit_reset
+                    .run_if(input_just_pressed(KeyCode::Enter))
                     .run_if(fighting)
                     .in_set(RunFixedMainLoopSystems::BeforeFixedMainLoop),
             )

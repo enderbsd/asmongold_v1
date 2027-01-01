@@ -35,8 +35,7 @@ impl Plugin for PlayerPlugin {
             .add_systems(PostStartup, rig::spawn_hero_rig)
             .add_systems(
                 RunFixedMainLoop,
-                (input::read_controls,)
-                    .chain()
+                input::read_controls
                     .run_if(fighting)
                     .in_set(RunFixedMainLoopSystems::BeforeFixedMainLoop),
             )

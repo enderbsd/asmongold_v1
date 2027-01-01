@@ -12,7 +12,7 @@ const WORLD: [Row; 8] = [
     ("Look", "Mouse", "—"),
     ("Move", "W A S D", "—"),
     ("Jump", "Space", "—"),
-    ("Dash", "Shift", "—"),
+    ("Dash / sprint", "Left Shift", "—"),
     ("Rip chest arm", "Left click", "—"),
     ("View", "V", "—"),
     ("Shoulder", "Q", "—"),

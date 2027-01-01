@@ -53,9 +53,13 @@ impl CameraRig {
 
 pub fn step_camera_feedback(
     real_time: Res<Time<Real>>,
+    state: Res<crate::schedule::MatchState>,
     mut rig: ResMut<CameraRig>,
     mut kicks: MessageReader<CameraKick>,
 ) {
+    if !state.into_inner().active {
+        return;
+    }
     for kick in kicks.read() {
         rig.shake_vel += kick.dir * (kick.strength * 18.) + Vec3::Y * (kick.strength * 4.);
         rig.fov_boost = (rig.fov_boost + kick.fov_deg).min(11.0);
@@ -140,7 +144,7 @@ pub fn update_camera(
     let base = if rig.inside {
         look
     } else {
-        aim(eye + look * Vec3::new(0., -0.08, -14.))
+        aim(eye + look * Vec3::new(0., -0.12, -4.5))
     };
     let rotation = action.map_or(base, |a| base.slerp(aim(a.focus()), weight));
     **view = Transform::from_translation(pos).with_rotation(rotation);

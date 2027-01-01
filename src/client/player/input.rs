@@ -15,12 +15,8 @@ impl Actions {
     const DASH: u8 = 1 << 1;
     const LMB_PRESS: u8 = 1 << 2;
 
-    fn set(&mut self, bit: u8, active: bool) {
-        if active {
-            self.0 |= bit;
-        } else {
-            self.0 &= !bit;
-        }
+    fn set(&mut self, bit: u8) {
+        self.0 |= bit;
     }
 
     fn take(&mut self, bit: u8) -> bool {
@@ -104,17 +100,15 @@ pub fn read_controls(
     if keys.just_pressed(KeyCode::KeyQ) {
         input.left_shoulder = !input.left_shoulder;
     }
-    if match_state.active {
-        input.yaw -= motion.delta.x * 0.0023;
-        input.pitch = (input.pitch - motion.delta.y * 0.0023).clamp(-1.18, 1.18);
-        if keys.just_pressed(KeyCode::Space) {
-            input.actions.set(Actions::JUMP, true);
-        }
-        if keys.just_pressed(KeyCode::ShiftLeft) {
-            input.actions.set(Actions::DASH, true);
-        }
-        if lmb {
-            input.actions.set(Actions::LMB_PRESS, true);
-        }
+    input.yaw -= motion.delta.x * 0.0023;
+    input.pitch = (input.pitch - motion.delta.y * 0.0023).clamp(-1.18, 1.18);
+    if keys.just_pressed(KeyCode::Space) {
+        input.actions.set(Actions::JUMP);
+    }
+    if keys.just_pressed(KeyCode::ShiftLeft) {
+        input.actions.set(Actions::DASH);
+    }
+    if lmb {
+        input.actions.set(Actions::LMB_PRESS);
     }
 }
