@@ -1,4 +1,4 @@
-//! Player character locomotion: walk, sprint, jump, evade-cancel dash, lunge, and knockback.
+//! Player movement and approach to a locked grip.
 
 use super::{CameraKick, PLAYER_START, Player, PlayerInput};
 use crate::{
@@ -6,40 +6,29 @@ use crate::{
     audio::{PlaySfx, Sfx},
     schedule::MatchState,
     vfx::SpawnBurst,
-    weapon::WeaponState,
+    weapon::RipState,
 };
-use bevy::{prelude::*, time::Real};
+use bevy::prelude::*;
 use bevy_rapier3d::prelude::*;
-use combat::{DASH_INVULN, DashState, STEP, SwingPose, vertical_speed};
+use combat::{DashState, STEP, vertical_speed};
 
 #[derive(Resource)]
 pub struct PlayerMotion {
     pub speed: Vec3,
-    pub lunge_vel: Vec3,
-    pub knockback: Vec3,
     pub previous: Vec3,
     pub stride: f32,
     pub dash: DashState,
-    pub invuln_timer: f32,
 }
 
 impl Default for PlayerMotion {
     fn default() -> Self {
         Self {
             speed: Vec3::ZERO,
-            lunge_vel: Vec3::ZERO,
-            knockback: Vec3::ZERO,
             previous: PLAYER_START,
             stride: 0.,
             dash: DashState::default(),
-            invuln_timer: 0.,
         }
     }
-}
-
-pub fn tick_invulnerability(real_time: Res<Time<Real>>, mut motion: ResMut<PlayerMotion>) {
-    let dt = real_time.into_inner().delta_secs().min(0.05);
-    motion.invuln_timer = (motion.invuln_timer - dt).max(0.);
 }
 
 #[derive(bevy::ecs::system::SystemParam)]
@@ -54,7 +43,7 @@ pub fn step_locomotion(
     keys: Res<ButtonInput<KeyCode>>,
     mut input: ResMut<PlayerInput>,
     mut motion: ResMut<PlayerMotion>,
-    mut weapon: ResMut<WeaponState>,
+    rip: Res<RipState>,
     mut out: LocomotionOutputs<'_>,
     body: Single<
         (
@@ -80,19 +69,24 @@ pub fn step_locomotion(
     );
     let facing = input.facing();
     let move_dir = facing * move_input.normalize_or_zero();
-    let ripping = weapon.rip.is_some();
-
-    // Evade-cancel dash: immediately cancels swing recovery with brief swipe i-frames + dust puff.
-    if input.actions.take_dash() && !ripping {
+    if let Some(rip) = rip.into_inner().active {
+        motion.dash = DashState::default();
+        motion.speed.x = 0.;
+        motion.speed.z = 0.;
+        motion.speed.y = vertical_speed(motion.speed.y, grounded, false, STEP);
+        let approach = (rip.stand - pose.translation)
+            .with_y(0.)
+            .clamp_length_max(19. * STEP);
+        controller.translation = Some(approach + Vec3::Y * motion.speed.y * STEP);
+        return;
+    }
+    if input.actions.take_dash() {
         let dash_dir = if move_dir.length_squared() > 0.01 {
             move_dir.xz()
         } else {
             (facing * Vec3::NEG_Z).xz()
         };
         if motion.dash.trigger(dash_dir) {
-            weapon.combo.cancel();
-            weapon.swing_pose = SwingPose::guard();
-            motion.invuln_timer = DASH_INVULN;
             out.kicks.write(CameraKick::fov_only(4.5));
             out.sfx.write(PlaySfx::new(Sfx::Dash, 0.96, 0.92));
             out.bursts.write(SpawnBurst {
@@ -111,8 +105,8 @@ pub fn step_locomotion(
     } else {
         6.4
     };
-    let target = if ripping { Vec3::ZERO } else { move_dir * max };
-    let jump = input.actions.take_jump() && !ripping;
+    let target = move_dir * max;
+    let jump = input.actions.take_jump();
     let vertical = vertical_speed(motion.speed.y, grounded, jump, STEP);
     motion.speed.y = 0.;
     motion.speed = motion
@@ -123,14 +117,5 @@ pub fn step_locomotion(
     }
     motion.speed.y = vertical;
 
-    let extra = Vec3::new(dash_v.x, 0., dash_v.y) + motion.lunge_vel + motion.knockback;
-    motion.lunge_vel *= 0.78;
-    motion.knockback *= 0.82;
-    if motion.lunge_vel.length_squared() < 0.04 {
-        motion.lunge_vel = Vec3::ZERO;
-    }
-    if motion.knockback.length_squared() < 0.04 {
-        motion.knockback = Vec3::ZERO;
-    }
-    controller.translation = Some((motion.speed + extra) * STEP);
+    controller.translation = Some((motion.speed + Vec3::new(dash_v.x, 0., dash_v.y)) * STEP);
 }

@@ -2,7 +2,7 @@
 
 use super::SpawnBurst;
 use crate::arena::{Kit, YELLOW};
-use bevy::{prelude::*, time::Real};
+use bevy::prelude::*;
 
 #[derive(Component)]
 pub struct Debris {
@@ -13,7 +13,7 @@ pub struct Debris {
 }
 
 pub fn update_particles(
-    time: Res<Time<Real>>,
+    time: Res<Time<Virtual>>,
     kit: Res<Kit>,
     mut commands: Commands,
     mut bursts: MessageReader<SpawnBurst>,

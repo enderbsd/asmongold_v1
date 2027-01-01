@@ -1,8 +1,8 @@
 use combat::{
-    ComboState, DashState, EDGE, HIT_MIN_SPEED, HitCounter, MONSTER_COUNT, Quat, RipPhase,
-    SLAM_RADIUS, STEP, SwingKind, Vec3, impact_impulse, pd_track_velocity, radial_blast_impulse,
-    rip_phase, rip_time_scale, spawn_positions, swing_pose, vertical_speed,
+    DashState, EDGE, MONSTER_COUNT, RipPhase, RipSequence, STEP, Vec2, movement::replacement,
+    spawn_positions, vertical_speed,
 };
+use std::time::Duration;
 
 #[test]
 fn spawns_spaced_towering_monsters_inside_arena() {
@@ -22,157 +22,14 @@ fn spawns_spaced_towering_monsters_inside_arena() {
 }
 
 #[test]
-fn three_beat_combo_cycles_buffers_and_triggers_overhead_slam() {
-    let mut combo = ComboState::default();
-    let first = combo.step(STEP, true, true, false);
-    assert_eq!(first.started, Some(SwingKind::Forehand));
-    assert!(!first.slam_impact);
-
-    // Buffer a press late in Beat 1 (Forehand is 0.56s ≈ 34 ticks).
-    let mut started_second = None;
-    for tick in 0..50_u16 {
-        let press = tick == 20;
-        let res = combo.step(STEP, true, press, false);
-        if let Some(kind) = res.started {
-            started_second = Some(kind);
-            break;
-        }
-    }
-    assert_eq!(started_second, Some(SwingKind::Backhand));
-
-    // Hold LMB into Beat 3 (Overhead) and confirm slam_impact fires exactly once.
-    let mut started_third = None;
-    let mut slam_count = 0_u8;
-    for _ in 0..100_u16 {
-        let res = combo.step(STEP, true, false, true);
-        if res.started == Some(SwingKind::Overhead) {
-            started_third = res.started;
-        }
-        if res.slam_impact {
-            slam_count += 1;
-            break;
-        }
-    }
-    assert_eq!(started_third, Some(SwingKind::Overhead));
-    assert_eq!(slam_count, 1);
-}
-
-#[test]
-fn empty_handed_triggers_shove_and_active_windows_are_bounded() {
-    let mut combo = ComboState::default();
-    let tick = combo.step(STEP, false, true, false);
-    assert_eq!(tick.started, Some(SwingKind::Shove));
-
-    for kind in [
-        SwingKind::Forehand,
-        SwingKind::Backhand,
-        SwingKind::Overhead,
-        SwingKind::Shove,
-    ] {
-        let start = swing_pose(kind, 0.0);
-        let mid = swing_pose(kind, 0.5);
-        let end = swing_pose(kind, 1.0);
-        assert!(!start.active);
-        assert!(mid.active);
-        assert!(!end.active);
-        assert!(mid.grip_offset.is_finite());
-        assert!(mid.grip_rotation.is_finite());
-    }
-}
-
-#[test]
-fn rip_phases_and_slow_motion_curve_progress_cleanly() {
-    assert_eq!(rip_phase(0.05).0, RipPhase::Clamp);
-    assert_eq!(rip_phase(0.55).0, RipPhase::Tug);
-    assert_eq!(rip_phase(0.92).0, RipPhase::Snap);
-
-    assert!((rip_time_scale(0.1) - 1.0).abs() < 1e-4);
-    assert!(rip_time_scale(0.75) < 0.72);
-    assert!((rip_time_scale(1.0) - 1.0).abs() < 1e-4);
-}
-
-#[test]
-fn hit_counter_escalates_ranks_and_decays_cleanly() {
-    let mut counter = HitCounter::default();
-    assert_eq!(counter.rank(), "");
-    counter.register(3);
-    assert_eq!(counter.rank(), "SAVAGE!");
-    counter.register(4);
-    assert_eq!(counter.rank(), "BRUTAL!");
-    counter.register(6);
-    assert_eq!(counter.rank(), "CARNAGE!");
-    counter.register(8);
-    assert_eq!(counter.rank(), "GODLIKE!");
-
-    for _ in 0..260_u16 {
-        counter.step(STEP);
-    }
-    assert_eq!(counter.hits, 0);
-    assert_eq!(counter.rank(), "");
-}
-
-#[test]
-fn pd_controller_converges_and_handles_edge_rotations() {
-    let (lin, ang) = pd_track_velocity(
-        Vec3::ZERO,
-        Quat::IDENTITY,
-        Vec3::new(10., 0., 0.),
-        Quat::from_rotation_y(std::f32::consts::PI),
-        Vec3::ZERO,
-    );
-    assert!(lin.x > 0. && lin.length() <= 38.01);
-    assert!(ang.is_finite() && ang.length() <= 28.01);
-
-    let (lin0, ang0) = pd_track_velocity(
-        Vec3::ONE,
-        Quat::IDENTITY,
-        Vec3::ONE,
-        Quat::IDENTITY,
-        Vec3::ZERO,
-    );
-    assert_eq!(lin0, Vec3::ZERO);
-    assert_eq!(ang0, Vec3::ZERO);
-}
-
-#[test]
-fn impact_and_radial_blast_impulses_scale_and_bound_cleanly() {
-    assert!(
-        impact_impulse(
-            Vec3::new(0., 0., -(HIT_MIN_SPEED - 0.5)),
-            Vec3::NEG_Z,
-            false
-        )
-        .is_none()
-    );
-
-    let medium = impact_impulse(Vec3::new(0., 0., -10.), Vec3::NEG_Z, false).unwrap();
-    let heavy = impact_impulse(Vec3::new(0., 0., -24.), Vec3::NEG_Z, false).unwrap();
-    let thrown = impact_impulse(Vec3::new(0., 0., -24.), Vec3::NEG_Z, true).unwrap();
-
-    assert!(heavy.impulse.length() > medium.impulse.length());
-    assert!(thrown.impulse.length() > heavy.impulse.length());
-    assert!(heavy.impulse.y > 0.);
-    assert!(heavy.hitstop >= medium.hitstop);
-
-    let close =
-        radial_blast_impulse(Vec3::ZERO, Vec3::new(1.5, 0., 0.), SLAM_RADIUS, 16., 10.).unwrap();
-    let edge =
-        radial_blast_impulse(Vec3::ZERO, Vec3::new(5.0, 0., 0.), SLAM_RADIUS, 16., 10.).unwrap();
-    let far = radial_blast_impulse(Vec3::ZERO, Vec3::new(7.0, 0., 0.), SLAM_RADIUS, 16., 10.);
-    assert!(close.0.length() > edge.0.length());
-    assert!(close.0.y > 0. && close.1.length() > 0.);
-    assert!(far.is_none());
-}
-
-#[test]
 fn jump_needs_ground_and_dash_enforces_cooldown() {
     let up = vertical_speed(0., true, true, STEP);
     assert!(up > 0.);
     assert!(vertical_speed(up, false, true, STEP) < up);
 
     let mut dash = DashState::default();
-    assert!(dash.trigger(combat::Vec2::NEG_Y));
-    assert!(!dash.trigger(combat::Vec2::NEG_Y));
+    assert!(dash.trigger(Vec2::NEG_Y));
+    assert!(!dash.trigger(Vec2::NEG_Y));
     assert!(dash.active());
     let first_v = dash.step(STEP);
     assert!(first_v.y < -5.);
@@ -180,5 +37,81 @@ fn jump_needs_ground_and_dash_enforces_cooldown() {
         dash.step(STEP);
     }
     assert!(!dash.active());
-    assert!(dash.trigger(combat::Vec2::X));
+    assert!(dash.trigger(Vec2::X));
+}
+
+#[test]
+fn rip_has_a_single_freeze_and_recovers_at_every_frame_rate() {
+    for fps in [30, 60, 144] {
+        let mut seq = RipSequence::default();
+        let mut previous = Duration::ZERO;
+        let mut crossings = [0; 5];
+        for frame in 1..=fps * 2 {
+            let now = Duration::from_secs_f64(f64::from(frame) / f64::from(fps));
+            seq.advance(now.checked_sub(previous).expect("monotonic frames"));
+            previous = now;
+            for (n, phase) in crossings.iter_mut().zip([
+                RipPhase::Struggle,
+                RipPhase::Snap,
+                RipPhase::Flight,
+                RipPhase::Release,
+                RipPhase::Complete,
+            ]) {
+                *n += u8::from(seq.entered(phase));
+            }
+            assert_eq!(seq.speed() == 0., (600..670).contains(&now.as_millis()));
+            assert_eq!(
+                seq.phase() == RipPhase::Complete,
+                now >= Duration::from_millis(1300)
+            );
+            assert!((0.0..=1.0).contains(&seq.speed()));
+        }
+        assert_eq!(crossings, [1; 5]);
+        assert!((seq.speed() - 1.).abs() < f32::EPSILON);
+    }
+}
+
+#[test]
+fn grip_holds_until_release_and_time_eases_back() {
+    let mut seq = RipSequence::default();
+    for (dt, phase, speed, grip) in [
+        (0, RipPhase::Grab, 1., 0.),
+        (180, RipPhase::Struggle, 1., 1.),
+        (210, RipPhase::Struggle, 0.625, 1.),
+        (210, RipPhase::Snap, 0., 1.),
+        (70, RipPhase::Flight, 0.18, 1.),
+        (390, RipPhase::Release, 0.18, 1.),
+        (120, RipPhase::Release, 0.59, 0.5),
+        (120, RipPhase::Complete, 1., 0.),
+    ] {
+        seq.advance(Duration::from_millis(dt));
+        assert_eq!(seq.phase(), phase);
+        assert!((seq.speed() - speed).abs() < 1e-5);
+        assert!((seq.grip() - grip).abs() < 1e-5);
+    }
+}
+
+#[test]
+fn a_long_frame_cannot_skip_or_repeat_the_snap_or_release() {
+    let mut seq = RipSequence::default();
+    for first in [true, false] {
+        seq.advance(Duration::from_secs(2));
+        assert_eq!(seq.entered(RipPhase::Snap), first);
+        assert_eq!(seq.entered(RipPhase::Release), first);
+        assert_eq!(seq.phase(), RipPhase::Complete);
+    }
+}
+
+#[test]
+fn replacements_keep_clear_of_the_player_and_each_other() {
+    let mut crowd = spawn_positions(MONSTER_COUNT);
+    let player = Vec2::new(0., 2.);
+    for i in 0..1000 {
+        let spot = replacement(player, Vec2::NEG_Y, &crowd);
+        assert!(spot.y > player.y);
+        assert!(spot.distance(player) >= 8.);
+        assert!(spot.abs().max_element() < EDGE);
+        assert!(crowd.iter().all(|p| spot.distance(*p) >= 2.4));
+        crowd[i % usize::from(MONSTER_COUNT)] = spot;
+    }
 }

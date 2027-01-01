@@ -1,14 +1,9 @@
-//! Unified first-person and third-person camera, rip zoom, spring kick, and reticle raycast aim.
+//! Shoulder and first-person camera with real-time framing and an impact spring.
 
 use super::{EYES, Player, PlayerInput, PlayerMotion};
-use crate::{
-    physics::{GROUP_MONSTER, GROUP_WORLD},
-    schedule::WorldCamera,
-    weapon::WeaponState,
-};
+use crate::{physics::GROUP_WORLD, schedule::WorldCamera, weapon::RipState};
 use bevy::{prelude::*, time::Real};
 use bevy_rapier3d::prelude::*;
-use combat::{RipPhase, rip_phase};
 use menu::fov::Fov;
 
 #[derive(Message, Clone, Copy, Debug)]
@@ -41,8 +36,6 @@ impl CameraKick {
 #[derive(Resource, Default)]
 pub struct CameraRig {
     pub inside: bool,
-    pub aim_point: Vec3,
-    pub aim_dir: Vec3,
     pub eye: Vec3,
     pub camera_rot: Quat,
     pub shake_offset: Vec3,
@@ -83,12 +76,7 @@ type WorldCameraQuery<'w, 's> = Single<
 >;
 
 pub fn update_camera(
-    (input, motion, weapon, fov): (
-        Res<PlayerInput>,
-        Res<PlayerMotion>,
-        Res<WeaponState>,
-        Res<Fov>,
-    ),
+    (input, motion, rip, fov): (Res<PlayerInput>, Res<PlayerMotion>, Res<RipState>, Res<Fov>),
     time: Res<Time<Fixed>>,
     observer: (ReadRapierContext, Single<&Transform, With<Player>>),
     mut camera: WorldCameraQuery<'_, '_>,
@@ -96,7 +84,7 @@ pub fn update_camera(
 ) {
     let input = input.into_inner();
     let motion = motion.into_inner();
-    let weapon = weapon.into_inner();
+    let action = rip.into_inner().active;
     let (physics, body) = observer;
     let position = motion.previous.lerp(
         body.into_inner().translation,
@@ -106,32 +94,24 @@ pub fn update_camera(
     let look = input.facing() * Quat::from_rotation_x(input.pitch);
     let side = if input.left_shoulder { -1. } else { 1. };
 
-    let (rip_zoom, rip_tremor) = weapon.rip.map_or((0., Vec3::ZERO), |r| {
-        let zoom = match rip_phase(r.progress) {
-            (RipPhase::Clamp, u) => u,
-            (RipPhase::Tug, _) => 1.0,
-            (RipPhase::Snap, u) => 1.0 - u,
-        };
-        let t = r.progress * 65.;
-        let shake = Vec3::new(t.sin() * 0.025, (t * 1.3).cos() * 0.022, 0.) * zoom;
-        (zoom, shake)
-    });
-
-    let arm = look
-        * Vec3::new(
-            side * (1.48 - 0.30 * rip_zoom),
-            1.12 - 0.20 * rip_zoom,
-            3.05 - 1.08 * rip_zoom,
-        );
-
+    let zoom = action.map_or(0., |a| a.clock.zoom());
+    let weight = action.map_or(0., |a| a.clock.grip());
+    let normal = look * Vec3::new(side * 1.48, 1.12, 3.05);
+    let boom = action.map_or(normal, |a| {
+        let arc = Quat::from_rotation_y(side * 12_f32.to_radians() * zoom);
+        let facing = Quat::from_rotation_arc(Vec3::NEG_Z, a.forward);
+        normal.lerp(
+            arc * facing * Vec3::new(side * 1.48, 0.65, 2.5 - zoom),
+            weight,
+        )
+    }) + rig.shake_offset;
     let mut fraction = 1.;
-    let world_ctx = physics.single().ok();
     if !input.first_person
-        && let Some(ref world) = world_ctx
+        && let Ok(world) = physics.single()
         && let Some((_, impact)) = world.cast_shape(
             eye,
             Quat::IDENTITY,
-            arm,
+            boom,
             &Collider::ball(0.18),
             ShapeCastOptions::with_max_time_of_impact(1.),
             QueryFilter::default().groups(CollisionGroups::new(Group::ALL, GROUP_WORLD)),
@@ -140,47 +120,30 @@ pub fn update_camera(
         fraction = (impact.time_of_impact - 0.02).max(0.);
     }
     rig.inside = input.first_person || fraction < 0.28;
-
     let (ref mut view, ref mut projection) = *camera;
     let base_fov = if rig.inside { fov.0 + 6. } else { fov.0 };
-    let rip_fov = -4.5 * rip_zoom;
     if let Projection::Perspective(ref mut persp) = **projection {
-        persp.fov = (base_fov + rig.fov_boost + rip_fov).to_radians();
+        persp.fov = (base_fov + rig.fov_boost - 10. * zoom)
+            .max(20.)
+            .to_radians();
     }
-
-    let fp_lean = look * Vec3::new(0., -0.05 * rip_zoom, -0.32 * rip_zoom);
-    let cam_pos = if rig.inside {
-        eye + fp_lean + rig.shake_offset * 0.45 + rip_tremor
+    let pos = if rig.inside {
+        eye + look * Vec3::new(side * 0.07, -0.04, -0.09) * zoom + rig.shake_offset * 0.45
     } else {
-        eye + arm * fraction + rig.shake_offset + rip_tremor
+        eye + boom * fraction
     };
-    let cam_rot = if rig.inside {
-        look
-    } else {
-        let forward_target = eye + look * Vec3::new(0., -0.08, -14.);
-        Transform::from_translation(cam_pos)
-            .looking_at(forward_target, Vec3::Y)
+    let aim = |target| {
+        Transform::from_translation(pos)
+            .looking_at(target, Vec3::Y)
             .rotation
     };
-    **view = Transform::from_translation(cam_pos).with_rotation(cam_rot);
-
-    let cam_forward = cam_rot * Vec3::NEG_Z;
-    let aim_dist = world_ctx
-        .and_then(|world| {
-            world.cast_ray(
-                cam_pos,
-                cam_forward,
-                22.,
-                false,
-                QueryFilter::default().groups(CollisionGroups::new(
-                    Group::ALL,
-                    GROUP_WORLD | GROUP_MONSTER,
-                )),
-            )
-        })
-        .map_or(14., |(_, toi)| toi.max(1.8));
-    rig.eye = eye + fp_lean;
-    rig.camera_rot = cam_rot;
-    rig.aim_dir = cam_forward;
-    rig.aim_point = cam_pos + cam_forward * aim_dist;
+    let base = if rig.inside {
+        look
+    } else {
+        aim(eye + look * Vec3::new(0., -0.08, -14.))
+    };
+    let rotation = action.map_or(base, |a| base.slerp(aim(a.focus()), weight));
+    **view = Transform::from_translation(pos).with_rotation(rotation);
+    rig.eye = pos;
+    rig.camera_rot = rotation;
 }

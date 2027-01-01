@@ -8,9 +8,7 @@ use menu::Screen;
 pub const GROUP_WORLD: Group = Group::GROUP_1;
 pub const GROUP_PLAYER: Group = Group::GROUP_2;
 pub const GROUP_MONSTER: Group = Group::GROUP_3;
-pub const GROUP_HELD_ARM: Group = Group::GROUP_4;
 pub const GROUP_LOOSE_ARM: Group = Group::GROUP_5;
-pub const GROUP_ARM_TARGET: Group = Group::GROUP_6;
 
 #[derive(Component, Clone, Copy)]
 pub struct PrevPose {

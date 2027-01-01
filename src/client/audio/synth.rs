@@ -9,38 +9,29 @@ use std::{sync::Arc, time::Duration};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Sfx {
-    Whoosh,
+    Strain,
     Grab,
     Rip,
-    Hit,
-    Slam,
-    Domino,
-    Throw,
+    Release,
     Dash,
 }
 
 #[derive(Resource)]
 pub struct Sounds {
-    whoosh: Handle<Effect>,
+    strain: Handle<Effect>,
     grab: Handle<Effect>,
     rip: Handle<Effect>,
-    hit: Handle<Effect>,
-    slam: Handle<Effect>,
-    domino: Handle<Effect>,
-    throw: Handle<Effect>,
+    release: Handle<Effect>,
     dash: Handle<Effect>,
 }
 
 impl Sounds {
     pub fn handle(&self, sfx: Sfx) -> Handle<Effect> {
         match sfx {
-            Sfx::Whoosh => self.whoosh.clone(),
+            Sfx::Strain => self.strain.clone(),
             Sfx::Grab => self.grab.clone(),
             Sfx::Rip => self.rip.clone(),
-            Sfx::Hit => self.hit.clone(),
-            Sfx::Slam => self.slam.clone(),
-            Sfx::Domino => self.domino.clone(),
-            Sfx::Throw => self.throw.clone(),
+            Sfx::Release => self.release.clone(),
             Sfx::Dash => self.dash.clone(),
         }
     }
@@ -103,10 +94,11 @@ fn synth(kind: Sfx, seed_start: u16) -> Arc<[f32]> {
             low += (noise - low) * 0.10;
             mid += (noise - mid) * 0.26;
             match kind {
-                Sfx::Whoosh => {
-                    let env = (-52. * (t - 0.17).powi(2)).exp();
-                    let tone = (phase * (135. - 90. * t)).sin() * 0.22;
-                    (low * 0.78 + tone) * env
+                Sfx::Strain => {
+                    let rise = (t / 0.42).min(1.);
+                    let env = (rise * std::f32::consts::PI).sin();
+                    let creak = (phase * (66. + 125. * t) + 2. * (phase * 12.).sin()).sin();
+                    (low * 0.65 + creak * 0.26) * env
                 }
                 Sfx::Grab => {
                     let env = (-32. * t).exp();
@@ -119,24 +111,7 @@ fn synth(kind: Sfx, seed_start: u16) -> Arc<[f32]> {
                     let sub = (phase * (62. - 36. * t)).sin() * (-8.5 * t).exp();
                     (0.56 * pop + 0.52 * sub + 0.48 * tear).clamp(-0.98, 0.98)
                 }
-                Sfx::Hit => {
-                    let sub = (phase * (94. - 125. * t)).sin() * (-15. * t).exp();
-                    let crack = mid * 0.76 * (-32. * t).exp();
-                    let body = low * 0.72 * (-12. * t).exp();
-                    (0.62 * sub + 0.52 * crack + 0.44 * body).clamp(-0.98, 0.98)
-                }
-                Sfx::Slam => {
-                    let boom = (phase * (58. - 38. * t)).sin() * (-6.5 * t).exp();
-                    let punch = (phase * (145. - 210. * t)).sin() * (-22. * t).exp();
-                    let grit = (low * 0.75 + mid * 0.40) * (-9. * t).exp();
-                    (0.68 * boom + 0.45 * punch + 0.52 * grit).clamp(-0.98, 0.98)
-                }
-                Sfx::Domino => {
-                    let sub = (phase * (74. - 55. * t)).sin() * (-12. * t).exp();
-                    let rumble = low * 0.78 * (-10. * t).exp();
-                    (0.58 * sub + 0.58 * rumble).clamp(-0.96, 0.96)
-                }
-                Sfx::Throw => {
+                Sfx::Release => {
                     let env = (-110. * (t - 0.09).powi(2)).exp();
                     let whip = (phase * (240. - 280. * t)).sin() * 0.28;
                     (mid * 0.60 + whip) * env
@@ -152,13 +127,10 @@ fn synth(kind: Sfx, seed_start: u16) -> Arc<[f32]> {
 
 pub fn setup(mut commands: Commands, mut assets: ResMut<Assets<Effect>>) {
     commands.insert_resource(Sounds {
-        whoosh: assets.add(Effect(synth(Sfx::Whoosh, 71))),
+        strain: assets.add(Effect(synth(Sfx::Strain, 71))),
         grab: assets.add(Effect(synth(Sfx::Grab, 193))),
         rip: assets.add(Effect(synth(Sfx::Rip, 317))),
-        hit: assets.add(Effect(synth(Sfx::Hit, 509))),
-        slam: assets.add(Effect(synth(Sfx::Slam, 641))),
-        domino: assets.add(Effect(synth(Sfx::Domino, 733))),
-        throw: assets.add(Effect(synth(Sfx::Throw, 911))),
+        release: assets.add(Effect(synth(Sfx::Release, 911))),
         dash: assets.add(Effect(synth(Sfx::Dash, 1087))),
     });
 }

@@ -65,3 +65,29 @@ impl DashState {
         self.timer > 0.
     }
 }
+
+/// Search the clear strip outside the monoliths. Prefer a spot behind the camera,
+/// then maximise separation from the player and the rest of the crowd.
+#[must_use]
+pub fn replacement(player: Vec2, forward: Vec2, occupied: &[Vec2]) -> Vec2 {
+    let mut best = Vec2::ZERO;
+    let mut score = f32::NEG_INFINITY;
+    for i in 0..96_u16 {
+        let dir = Vec2::from_angle(f32::from(i) * std::f32::consts::TAU / 96.);
+        let spot = dir * ((EDGE - 3.) / dir.abs().max_element());
+        let delta = spot - player;
+        let clearance = occupied
+            .iter()
+            .map(|p| spot.distance(*p))
+            .fold(12., f32::min);
+        if clearance < 2.4 || delta.length() < 8. {
+            continue;
+        }
+        let rank = clearance - 16. * delta.normalize().dot(forward) - 0.05 * delta.length();
+        if rank > score {
+            score = rank;
+            best = spot;
+        }
+    }
+    best
+}

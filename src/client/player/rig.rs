@@ -1,12 +1,11 @@
-//! Articulated hero body and world-space first-person gauntlets synchronized to swings and rips.
+//! Articulated hero and first-person gauntlets track the same world-space grip.
 
 use super::{CameraRig, Player, PlayerInput, PlayerMotion};
 use crate::{
     arena::{BLUE, INK, Kit, LIGHT, OFFWHITE, STEEL, YELLOW},
-    weapon::WeaponState,
+    weapon::RipState,
 };
 use bevy::{light::NotShadowCaster, prelude::*};
-use combat::{RipPhase, SwingKind, rip_phase};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Actor {
@@ -202,140 +201,11 @@ fn limb(a: Vec3, b: Vec3) -> Transform {
         .with_scale(Vec3::new(1., line.length() + 0.06, 1.))
 }
 
-fn hand_target(
-    side: f32,
-    motion: &PlayerMotion,
-    weapon: &WeaponState,
-    is_fp: bool,
-) -> (Vec3, Quat) {
-    let sway = motion.stride.sin() * side;
-    if let Some(rip) = weapon.rip {
-        let (phase, u) = rip_phase(rip.progress);
-        let reach = match phase {
-            RipPhase::Clamp => 0.4 + 0.6 * u,
-            RipPhase::Tug => 1.0 - 0.52 * u,
-            RipPhase::Snap => 0.48 - 0.24 * u,
-        };
-        let tremor = if phase == RipPhase::Clamp {
-            0.01
-        } else {
-            (rip.progress * 54.).sin() * 0.036 * side
-        };
-        let base = if is_fp {
-            Vec3::new(
-                side * (0.16 + tremor),
-                -0.16 - 0.08 * (1. - reach),
-                -0.46 - 0.38 * reach,
-            )
-        } else {
-            Vec3::new(
-                side * (0.17 + tremor),
-                0.42 - 0.06 * (1. - reach),
-                -0.42 - 0.52 * reach,
-            )
-        };
-        return (base, Quat::from_rotation_y(-side * 0.28));
-    }
-
-    let pose = weapon.swing_pose;
-    if weapon.held_arm.is_some() {
-        let two_hand = weapon.combo.active == Some(SwingKind::Overhead);
-        if side > 0. {
-            let offset = if is_fp {
-                Vec3::new(0., -0.22, -0.10) + pose.grip_offset * 0.72
-            } else {
-                Vec3::new(0., 0.44, 0.) + pose.grip_offset * 0.78
-            };
-            return (offset, pose.grip_rotation);
-        }
-        if two_hand {
-            let offset = if is_fp {
-                Vec3::new(-0.12, -0.28, -0.10) + pose.grip_offset * 0.68
-            } else {
-                Vec3::new(-0.12, 0.38, 0.04) + pose.grip_offset * 0.74
-            };
-            return (offset, pose.grip_rotation);
-        }
-        let counter = if is_fp {
-            Vec3::new(-0.36 - pose.torso_yaw * 0.16, -0.32 + 0.015 * sway, -0.44)
-        } else {
-            Vec3::new(
-                -0.40 - pose.torso_yaw * 0.20,
-                0.30 + 0.02 * sway,
-                -0.28 + pose.torso_yaw * 0.18,
-            )
-        };
-        return (counter, Quat::from_rotation_y(-0.24));
-    }
-
-    let shove = if weapon.combo.active == Some(SwingKind::Shove) {
-        pose.lunge
-    } else {
-        0.
-    };
-    if is_fp {
-        (
-            Vec3::new(
-                side * (0.32 - 0.14 * shove),
-                -0.29 + 0.10 * shove + 0.014 * sway,
-                -0.48 - 0.34 * shove,
-            ),
-            Quat::from_rotation_y(side * 0.22),
-        )
-    } else {
-        (
-            Vec3::new(
-                side * (0.33 - 0.14 * shove),
-                0.42 + 0.08 * shove,
-                -0.42 - 0.46 * shove,
-            ),
-            Quat::from_rotation_y(side * 0.2),
-        )
-    }
-}
-
-fn joint_pose(joint: &Joint, motion: &PlayerMotion, weapon: &WeaponState) -> Transform {
-    let side = joint.side;
-    let sway = motion.stride.sin() * side;
-    if joint.actor == Actor::Hands {
-        let (pos, rot) = hand_target(side, motion, weapon, true);
-        return Transform::from_translation(pos)
-            .with_rotation(rot)
-            .with_scale(Vec3::splat(0.76));
-    }
-    if matches!(joint.part, Part::Torso) {
-        let rip_lean = weapon.rip.map_or(0., |r| match rip_phase(r.progress) {
-            (RipPhase::Clamp, u) => -0.26 * u,
-            (RipPhase::Tug, u) => -0.26 + 0.62 * u,
-            (RipPhase::Snap, u) => 0.36 * (1. - u),
-        });
-        let dash_lean = if motion.dash.active() { -0.34 } else { 0. };
-        let twist = weapon.swing_pose.torso_yaw;
-        let pitch = weapon.swing_pose.torso_pitch + rip_lean + dash_lean;
-        return Transform::from_rotation(Quat::from_euler(EulerRot::YXZ, twist, pitch, 0.));
-    }
-    let shoulder = Vec3::new(side * 0.314, 0.38, -0.04);
-    let (fist_pos, fist_rot) = hand_target(side, motion, weapon, false);
-    let elbow = (shoulder + fist_pos) * 0.5 + Vec3::new(side * 0.16, -0.18, 0.06);
-    match joint.part {
-        Part::Fist => Transform::from_translation(fist_pos).with_rotation(fist_rot),
-        Part::Upper => limb(shoulder, elbow),
-        Part::Lower => limb(elbow, fist_pos),
-        Part::Leg => Transform::from_xyz(side * 0.159, -0.015, 0.).with_rotation(Quat::from_euler(
-            EulerRot::XYZ,
-            0.32 * sway + side * 0.14,
-            0.,
-            side * 0.08,
-        )),
-        Part::Body | Part::Torso => Transform::default(),
-    }
-}
-
 pub fn animate_hero_rig(
-    (input, motion, weapon, rig): (
+    (input, motion, rip, rig): (
         Res<PlayerInput>,
         Res<PlayerMotion>,
-        Res<WeaponState>,
+        Res<RipState>,
         Res<CameraRig>,
     ),
     time: Res<Time<Fixed>>,
@@ -344,27 +214,69 @@ pub fn animate_hero_rig(
 ) {
     let input = input.into_inner();
     let motion = motion.into_inner();
-    let weapon = weapon.into_inner();
+    let action = rip.into_inner().active;
     let rig = rig.into_inner();
-    let hero = motion.previous.lerp(
+    let pos = motion.previous.lerp(
         player.into_inner().translation,
         time.into_inner().overstep_fraction(),
     );
-    let inside = rig.inside;
+    let weight = action.map_or(0., |a| a.clock.grip());
+    let tension = action.map_or(0., |a| a.clock.tension()) * weight;
+    let facing = action.map_or(input.facing(), |a| {
+        input
+            .facing()
+            .slerp(Quat::from_rotation_arc(Vec3::NEG_Z, a.forward), weight)
+    });
+    let hero = Transform::from_translation(pos).with_rotation(facing);
+    let hands = Transform::from_translation(rig.eye).with_rotation(rig.camera_rot);
+    let lean = if motion.dash.active() {
+        -0.34
+    } else {
+        -0.25 * weight + 0.55 * tension
+    };
+    let torso = Transform::from_rotation(Quat::from_euler(EulerRot::YXZ, 0.35 * tension, lean, 0.));
     for (joint, mut transform, mut visibility) in &mut joints {
-        if !matches!(joint.part, Part::Body) {
-            *transform = joint_pose(joint, motion, weapon);
-            continue;
-        }
-        *visibility = if (joint.actor == Actor::Hands) == inside {
-            Visibility::Inherited
+        let fp = joint.actor == Actor::Hands;
+        let side = joint.side;
+        let sway = motion.stride.sin() * side * (1. - weight);
+        let parent = if fp { hands } else { hero * torso };
+        let rest = if fp {
+            Vec3::new(side * 0.32, -0.29 + 0.014 * sway, -0.48)
         } else {
-            Visibility::Hidden
+            Vec3::new(side * 0.33, 0.42, -0.44)
         };
-        if joint.actor == Actor::Hero {
-            *transform = Transform::from_translation(hero).with_rotation(input.facing());
-        } else {
-            *transform = Transform::from_translation(rig.eye).with_rotation(rig.camera_rot);
-        }
+        let fist = action.map_or(rest, |a| {
+            let grip = a.grip() + a.forward.cross(Vec3::Y) * side * 0.18;
+            rest.lerp(
+                parent.rotation.inverse() * (grip - parent.translation),
+                weight,
+            )
+        });
+        let shoulder = Vec3::new(side * 0.314, 0.38, -0.04);
+        let elbow = (shoulder + fist) * 0.5 + Vec3::new(side * 0.16, -0.18, 0.06);
+        *transform = match joint.part {
+            Part::Body => {
+                *visibility = if fp == rig.inside {
+                    Visibility::Inherited
+                } else {
+                    Visibility::Hidden
+                };
+                if fp { hands } else { hero }
+            }
+            Part::Torso => torso,
+            Part::Fist => Transform::from_translation(fist)
+                .with_rotation(Quat::from_rotation_y(side * (0.22 + 0.65 * weight)))
+                .with_scale(Vec3::splat(if fp { 0.76 + 0.24 * weight } else { 1. })),
+            Part::Upper => limb(shoulder, elbow),
+            Part::Lower => limb(elbow, fist),
+            Part::Leg => {
+                Transform::from_xyz(side * 0.159, -0.015, 0.).with_rotation(Quat::from_euler(
+                    EulerRot::XYZ,
+                    0.32 * sway + side * (0.14 + 0.18 * tension),
+                    0.,
+                    side * 0.08,
+                ))
+            }
+        };
     }
 }

@@ -1,52 +1,32 @@
-//! Reactive gameplay HUD plugin: center rip reticle, aliens counter, and combo rank.
+//! Rip count, focus prompt and availability reticle.
 
 use crate::{
     arena::color,
-    schedule::{MatchState, RenderSet, ResetArena},
-    weapon::WeaponState,
+    schedule::{MatchState, RenderSet},
+    weapon::RipState,
 };
-use bevy::{prelude::*, time::Real};
-use combat::HitCounter;
+use bevy::prelude::*;
 use menu::{Screen, ui::Overlay};
-
-#[derive(Message, Clone, Copy, Debug)]
-pub struct HitRegistered(pub u16);
-
-#[derive(Resource, Default)]
-pub struct CombatHudState {
-    pub hit_counter: HitCounter,
-}
 
 #[derive(Component, Clone, Copy)]
 enum Field {
     Progress,
     Guide,
     Keys,
-    ComboCount,
-    ComboRank,
 }
 
 #[derive(Component)]
 struct ReticleDot;
 
 impl Field {
-    fn label(self, match_state: &MatchState, hud: &CombatHudState, overlay: Overlay) -> String {
+    fn label(self, match_state: &MatchState, overlay: Overlay) -> String {
         let paused_unfocused = !match_state.active && overlay == Overlay::None;
         match self {
-            Self::Progress => format!("ALIENS     /     {} LEFT", match_state.remaining),
-            Self::Guide if match_state.remaining == 0 => {
-                "ARENA CLEAR    /    Enter to reset".into()
-            }
+            Self::Progress => format!("ARMS RIPPED     /     {}", match_state.ripped),
             Self::Guide if paused_unfocused => "PAUSED    /    Click to resume".into(),
             Self::Keys if paused_unfocused => {
-                "LMB Rip or 3-Hit Slam   RMB Rip / Throw / Pickup   Shift Evade-Cancel   Space Jump   V View   Q Shoulder   Enter Reset"
+                "LMB Rip chest arm   Shift Dash   Space Jump   V View   Q Shoulder   Enter Reset"
                     .into()
-            }
-            Self::ComboCount if match_state.active && hud.hit_counter.hits >= 2 => {
-                format!("{} HITS", hud.hit_counter.hits)
-            }
-            Self::ComboRank if match_state.active && !hud.hit_counter.rank().is_empty() => {
-                hud.hit_counter.rank().into()
             }
             _ => String::new(),
         }
@@ -57,20 +37,15 @@ pub struct HudPlugin;
 
 impl Plugin for HudPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<CombatHudState>()
-            .add_message::<HitRegistered>()
-            .add_systems(Startup, setup)
-            .add_systems(
-                Update,
-                (
-                    reset_hud,
-                    tick_hud_state,
-                    hide.run_if(in_state(Screen::Title)),
-                    update.run_if(in_state(Screen::Playing)),
-                )
-                    .chain()
-                    .in_set(RenderSet::Hud),
-            );
+        app.add_systems(Startup, setup).add_systems(
+            Update,
+            (
+                hide.run_if(in_state(Screen::Title)),
+                update.run_if(in_state(Screen::Playing)),
+            )
+                .chain()
+                .in_set(RenderSet::Hud),
+        );
     }
 }
 
@@ -121,39 +96,6 @@ fn spawn_reticle(commands: &mut Commands) {
     ));
 }
 
-fn spawn_combo_hud(commands: &mut Commands, panel: Color) {
-    let abs = PositionType::Absolute;
-    spawn_label(
-        commands,
-        Field::ComboCount,
-        28.,
-        Node {
-            position_type: abs,
-            top: px(22),
-            right: px(22),
-            padding: UiRect::axes(px(18), px(8)),
-            border: UiRect::right(px(5)),
-            ..default()
-        },
-        panel,
-        color(0xff_bc_38),
-    );
-    spawn_label(
-        commands,
-        Field::ComboRank,
-        15.,
-        Node {
-            position_type: abs,
-            top: px(72),
-            right: px(22),
-            padding: UiRect::axes(px(14), px(4)),
-            ..default()
-        },
-        panel,
-        color(0xff_64_31),
-    );
-}
-
 fn setup(mut commands: Commands) {
     let panel = Color::srgba(0.03, 0.065, 0.10, 0.90);
     let abs = PositionType::Absolute;
@@ -195,29 +137,7 @@ fn setup(mut commands: Commands) {
         panel,
         color(0xc3_df_e6),
     );
-    spawn_combo_hud(&mut commands, panel);
     spawn_reticle(&mut commands);
-}
-
-fn reset_hud(mut events: MessageReader<ResetArena>, mut hud: ResMut<CombatHudState>) {
-    if events.read().next().is_some() {
-        *hud = CombatHudState::default();
-    }
-}
-
-fn tick_hud_state(
-    real_time: Res<Time<Real>>,
-    match_state: Res<MatchState>,
-    mut hud: ResMut<CombatHudState>,
-    mut hits: MessageReader<HitRegistered>,
-) {
-    for HitRegistered(count) in hits.read() {
-        hud.hit_counter.register(*count);
-    }
-    let dt = real_time.into_inner().delta_secs().min(0.05);
-    if match_state.into_inner().active {
-        hud.hit_counter.step(dt);
-    }
 }
 
 type ReticleQuery<'w, 's> = Single<
@@ -240,22 +160,16 @@ fn hide(mut shown: Query<&mut Visibility, Shown>) {
 }
 
 fn update(
-    (match_state, weapon, hud, overlay): (
-        Res<MatchState>,
-        Res<WeaponState>,
-        Res<CombatHudState>,
-        Res<Overlay>,
-    ),
+    (match_state, rip, overlay): (Res<MatchState>, Res<RipState>, Res<Overlay>),
     mut labels: Query<(&Field, &mut Text, &mut Visibility)>,
     mut reticle: ReticleQuery<'_, '_>,
 ) {
     let match_state = match_state.into_inner();
-    let weapon = weapon.into_inner();
-    let hud = hud.into_inner();
+    let rip = rip.into_inner();
     let overlay = *overlay.into_inner();
 
     for (field, mut text, mut visibility) in &mut labels {
-        let value = field.label(match_state, hud, overlay);
+        let value = field.label(match_state, overlay);
         visibility.set_if_neq(if value.is_empty() {
             Visibility::Hidden
         } else {
@@ -267,23 +181,17 @@ fn update(
     }
 
     let (ref mut node, ref mut bg, ref mut vis) = *reticle;
-    vis.set_if_neq(if match_state.active {
+    vis.set_if_neq(if match_state.active && rip.active.is_none() {
         Visibility::Inherited
     } else {
         Visibility::Hidden
     });
-    if weapon.rip.is_some() || weapon.targeted_monster.is_some() {
+    if rip.target.is_some() {
         node.width = px(14);
         node.height = px(14);
         node.margin.left = px(-7);
         node.margin.top = px(-7);
-        bg.0 = color(0xff_64_31);
-    } else if weapon.held_arm.is_some() {
-        node.width = px(10);
-        node.height = px(10);
-        node.margin.left = px(-5);
-        node.margin.top = px(-5);
-        bg.0 = color(0x80_ff_ff);
+        bg.0 = color(0xff_bc_38);
     } else {
         node.width = px(8);
         node.height = px(8);

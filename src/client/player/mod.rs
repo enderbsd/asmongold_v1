@@ -35,11 +35,7 @@ impl Plugin for PlayerPlugin {
             .add_systems(PostStartup, rig::spawn_hero_rig)
             .add_systems(
                 RunFixedMainLoop,
-                (
-                    input::read_controls,
-                    locomotion::tick_invulnerability,
-                    camera::step_camera_feedback,
-                )
+                (input::read_controls,)
                     .chain()
                     .run_if(fighting)
                     .in_set(RunFixedMainLoopSystems::BeforeFixedMainLoop),
@@ -51,7 +47,11 @@ impl Plugin for PlayerPlugin {
             .add_systems(
                 Update,
                 (
-                    reset_player,
+                    reset_player.in_set(RenderSet::Reset),
+                    camera::step_camera_feedback
+                        .run_if(fighting)
+                        .in_set(RenderSet::Camera)
+                        .before(camera::update_camera),
                     camera::update_camera
                         .run_if(in_state(Screen::Playing))
                         .in_set(RenderSet::Camera),
@@ -89,7 +89,7 @@ fn reset_player(
     mut rig: ResMut<CameraRig>,
     mut body: Single<(&mut Transform, &mut KinematicCharacterController), With<Player>>,
 ) {
-    if events.read().next().is_none() {
+    if events.read().count() == 0 {
         return;
     }
     input.reset_view();

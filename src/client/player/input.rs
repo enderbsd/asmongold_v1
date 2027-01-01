@@ -14,8 +14,6 @@ impl Actions {
     const JUMP: u8 = 1 << 0;
     const DASH: u8 = 1 << 1;
     const LMB_PRESS: u8 = 1 << 2;
-    const LMB_HELD: u8 = 1 << 3;
-    const RMB_PRESS: u8 = 1 << 4;
 
     fn set(&mut self, bit: u8, active: bool) {
         if active {
@@ -42,15 +40,6 @@ impl Actions {
     pub fn take_lmb(&mut self) -> bool {
         self.take(Self::LMB_PRESS)
     }
-
-    pub fn take_rmb(&mut self) -> bool {
-        self.take(Self::RMB_PRESS)
-    }
-
-    #[must_use]
-    pub const fn lmb_held(self) -> bool {
-        (self.0 & Self::LMB_HELD) != 0
-    }
 }
 
 #[derive(Resource, Default)]
@@ -76,24 +65,37 @@ impl PlayerInput {
 }
 
 pub fn read_controls(
-    keys: Res<ButtonInput<KeyCode>>,
-    mouse: Res<ButtonInput<MouseButton>>,
+    (keys, mouse): (Res<ButtonInput<KeyCode>>, Res<ButtonInput<MouseButton>>),
     motion: Res<AccumulatedMouseMotion>,
     mut match_state: ResMut<MatchState>,
     mut input: ResMut<PlayerInput>,
     window: Single<&Window>,
     mut cursor: Single<&mut CursorOptions>,
+    (mut clock, sequence): (ResMut<Time<Virtual>>, Res<crate::weapon::RipState>),
 ) {
     let keys = keys.into_inner();
     let mouse = mouse.into_inner();
     let motion = motion.into_inner();
     let lmb = mouse.just_pressed(MouseButton::Left);
-    let rmb = mouse.just_pressed(MouseButton::Right);
     if !window.into_inner().focused {
         match_state.active = false;
+        clock.pause();
         input.actions = Actions::default();
         cursor.visible = true;
         cursor.grab_mode = CursorGrabMode::None;
+        return;
+    }
+    if !match_state.active {
+        if lmb {
+            match_state.active = true;
+            clock.unpause();
+            cursor.visible = false;
+            cursor.grab_mode = CursorGrabMode::Locked;
+        }
+        return;
+    }
+    if sequence.into_inner().active.is_some() {
+        input.actions = Actions::default();
         return;
     }
     if keys.just_pressed(KeyCode::KeyV) {
@@ -114,15 +116,5 @@ pub fn read_controls(
         if lmb {
             input.actions.set(Actions::LMB_PRESS, true);
         }
-        input
-            .actions
-            .set(Actions::LMB_HELD, mouse.pressed(MouseButton::Left));
-        if rmb {
-            input.actions.set(Actions::RMB_PRESS, true);
-        }
-    } else if lmb {
-        match_state.active = true;
-        cursor.visible = false;
-        cursor.grab_mode = CursorGrabMode::Locked;
     }
 }

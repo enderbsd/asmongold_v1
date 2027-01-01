@@ -8,13 +8,12 @@ use crate::input::actions::Action;
 type Row = (&'static str, &'static str, &'static str);
 
 /// The fight is the keys' and the mouse's: the pad has the menus alone.
-const WORLD: [Row; 9] = [
+const WORLD: [Row; 8] = [
     ("Look", "Mouse", "—"),
     ("Move", "W A S D", "—"),
     ("Jump", "Space", "—"),
     ("Dash", "Shift", "—"),
-    ("Rip or swing", "Left click", "—"),
-    ("Rip, throw, pick up", "Right click", "—"),
+    ("Rip chest arm", "Left click", "—"),
     ("View", "V", "—"),
     ("Shoulder", "Q", "—"),
     ("Reset", "Enter", "—"),

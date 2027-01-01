@@ -23,7 +23,7 @@ use physics::PhysicsVisualPlugin;
 use player::PlayerPlugin;
 use schedule::SchedulePlugin;
 use vfx::VfxPlugin;
-use weapon::WeaponPlugin;
+use weapon::RipPlugin;
 
 fn main() {
     App::new()
@@ -61,7 +61,7 @@ fn main() {
             AudioPlugin,
             PlayerPlugin,
             EnemyPlugin,
-            WeaponPlugin,
+            RipPlugin,
             HudPlugin,
         ))
         .run();

@@ -1,9 +1,9 @@
 //! Procedural towering alien brute (~2.52 m tall) and center chest-arm rig builder.
 
-use super::{ArmTarget, Monster, MonsterState};
+use super::{Monster, MonsterState};
 use crate::{
     arena::{EYE_GOLD, ICHOR, INK, Kit, MONSTER_PALETTES, OFFWHITE, SOCKET_DARK, STEEL, YELLOW},
-    physics::{GROUP_ARM_TARGET, GROUP_MONSTER, PrevPose, VisualRoot},
+    physics::{GROUP_MONSTER, PrevPose, VisualRoot},
 };
 use bevy::prelude::*;
 use bevy_rapier3d::prelude::*;
@@ -273,7 +273,7 @@ fn spawn_chest_arm(
     chest_arm_root
 }
 
-fn spawn_one(commands: &mut Commands, kit: &Kit, index: usize, spot: Vec2) {
+pub(super) fn spawn_one(commands: &mut Commands, kit: &Kit, index: usize, spot: Vec2) {
     let palette = index % MONSTER_PALETTES.len();
     let (skin, crest) = MONSTER_PALETTES[palette];
     let yaw = spot.x.atan2(spot.y);
@@ -289,7 +289,6 @@ fn spawn_one(commands: &mut Commands, kit: &Kit, index: usize, spot: Vec2) {
             AdditionalMassProperties::Mass(MONSTER_MASS),
             LockedAxes::ROTATION_LOCKED_X | LockedAxes::ROTATION_LOCKED_Z,
             Velocity::zero(),
-            ExternalImpulse::default(),
             Damping {
                 linear_damping: 0.42,
                 angular_damping: 1.35,
@@ -297,7 +296,6 @@ fn spawn_one(commands: &mut Commands, kit: &Kit, index: usize, spot: Vec2) {
             Friction::coefficient(0.82),
             Restitution::coefficient(0.24),
             CollisionGroups::new(GROUP_MONSTER, Group::ALL),
-            ActiveEvents::COLLISION_EVENTS,
             Ccd::enabled(),
         ))
         .id();
@@ -311,35 +309,25 @@ fn spawn_one(commands: &mut Commands, kit: &Kit, index: usize, spot: Vec2) {
         ))
         .id();
 
-    let socket_core = spawn_body_and_head(commands, kit, visual, skin, crest);
+    let torso = commands
+        .spawn((Transform::default(), Visibility::Inherited, ChildOf(visual)))
+        .id();
+    let socket_core = spawn_body_and_head(commands, kit, torso, skin, crest);
     let left_leg = spawn_leg(commands, kit, visual, crest, -1.);
     let right_leg = spawn_leg(commands, kit, visual, crest, 1.);
-    let chest_arm_root = spawn_chest_arm(commands, kit, visual, skin, crest);
-    let arm_target = commands
-        .spawn((
-            ArmTarget { monster: root },
-            Transform::from_translation(CHEST_SOCKET_LOCAL + Vec3::new(0., -0.02, -0.74)),
-            Collider::ball(0.70),
-            Sensor,
-            CollisionGroups::new(GROUP_ARM_TARGET, Group::NONE),
-            ChildOf(root),
-        ))
-        .id();
+    let chest_arm_root = spawn_chest_arm(commands, kit, torso, skin, crest);
 
     let fi = f32::from(u16::try_from(index).unwrap_or(0));
     commands.entity(root).insert(Monster {
         state: MonsterState::Stalking,
-        palette,
         speed: 2.55 + 0.35 * (fi * 3.71).sin(),
         yaw,
         phase: fi * 1.3,
         flank: if index.is_multiple_of(2) { 0.48 } else { -0.48 },
-        has_arm: true,
         chest_arm_root,
-        arm_target,
         socket_core,
+        torso,
         left_leg,
         right_leg,
-        domino_cooldown: 0.,
     });
 }
