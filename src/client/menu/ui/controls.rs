@@ -14,7 +14,7 @@ const WORLD: [Row; 8] = [
     ("Jump / hold to fly", "Space", "—"),
     ("Dash / boost", "Left Shift", "—"),
     ("Rip chest arm", "Left click", "—"),
-    ("View", "V", "—"),
+    ("First person / shoulder", "Scroll in / out", "—"),
     ("Shoulder", "Q", "—"),
     ("Reset", "Enter", "—"),
 ];

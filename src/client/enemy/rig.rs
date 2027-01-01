@@ -103,13 +103,7 @@ fn spawn_head_features(commands: &mut Commands, kit: &Kit, visual: Entity, crest
     }
 }
 
-fn spawn_body_and_head(
-    commands: &mut Commands,
-    kit: &Kit,
-    visual: Entity,
-    skin: u32,
-    crest: u32,
-) -> Entity {
+fn spawn_body_and_head(commands: &mut Commands, kit: &Kit, visual: Entity, skin: u32, crest: u32) {
     for (mesh, paint, pos, size, rot) in [
         (
             &kit.cube,
@@ -164,6 +158,9 @@ fn spawn_body_and_head(
         );
     }
     spawn_head_features(commands, kit, visual, crest);
+}
+
+fn spawn_socket(commands: &mut Commands, kit: &Kit, visual: Entity) -> Entity {
     spawn_piece(
         commands,
         kit,
@@ -217,20 +214,13 @@ fn spawn_leg(commands: &mut Commands, kit: &Kit, parent: Entity, crest: u32, sid
     hip
 }
 
-fn spawn_chest_arm(
+fn spawn_brute_claw(
     commands: &mut Commands,
     kit: &Kit,
-    visual: Entity,
+    chest_arm_root: Entity,
     skin: u32,
     crest: u32,
-) -> Entity {
-    let chest_arm_root = commands
-        .spawn((
-            Transform::from_translation(CHEST_SOCKET_LOCAL),
-            Visibility::Inherited,
-            ChildOf(visual),
-        ))
-        .id();
+) {
     for (mesh, paint, pos, size) in [
         (&kit.cube, crest, [0., -0.04, -0.38], [0.29, 0.29, 0.74]),
         (&kit.cube, ICHOR, [0., 0.0, -0.31], [0.33, 0.11, 0.20]),
@@ -282,7 +272,6 @@ fn spawn_chest_arm(
             ),
         );
     }
-    chest_arm_root
 }
 
 pub(super) fn spawn_one(commands: &mut Commands, kit: &Kit, index: usize, spot: Vec2) {
@@ -325,12 +314,25 @@ pub(super) fn spawn_one(commands: &mut Commands, kit: &Kit, index: usize, spot: 
     let torso = commands
         .spawn((Transform::default(), Visibility::Inherited, ChildOf(visual)))
         .id();
-    let socket_core = spawn_body_and_head(commands, kit, torso, skin, crest);
-    let left_leg = spawn_leg(commands, kit, visual, crest, -1.);
-    let right_leg = spawn_leg(commands, kit, visual, crest, 1.);
-    let chest_arm_root = spawn_chest_arm(commands, kit, torso, skin, crest);
-
     let fi = f32::from(u16::try_from(index).unwrap_or(0));
+    let chest_arm_root = commands
+        .spawn((
+            Transform::from_translation(CHEST_SOCKET_LOCAL),
+            Visibility::Inherited,
+            ChildOf(torso),
+        ))
+        .id();
+    let [left_leg, right_leg] = if index.is_multiple_of(5) {
+        let (fan, legs) = super::kagune::spawn(commands, kit, torso, visual, fi * 0.73);
+        kit.crystals.attach_claw(commands, chest_arm_root);
+        commands.entity(root).insert(fan);
+        legs
+    } else {
+        spawn_body_and_head(commands, kit, torso, skin, crest);
+        spawn_brute_claw(commands, kit, chest_arm_root, skin, crest);
+        [-1., 1.].map(|side| spawn_leg(commands, kit, visual, crest, side))
+    };
+    let socket_core = spawn_socket(commands, kit, torso);
     commands.entity(root).insert(Monster {
         state: MonsterState::Stalking,
         speed: (2.55 + 0.35 * (fi * 3.71).sin()) * 1.25,

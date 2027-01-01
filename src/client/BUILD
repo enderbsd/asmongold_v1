@@ -9,6 +9,12 @@ slang_wgsl(
 )
 
 slang_wgsl(
+    name = "condensation_shader",
+    src = "shaders/condensation.slang",
+    srcs = ["shaders/terrain_noise.slang"],
+)
+
+slang_wgsl(
     name = "cloud_shader",
     src = "shaders/clouds.slang",
     srcs = ["shaders/terrain_noise.slang"],
@@ -29,6 +35,7 @@ rust_library(
     rustc_env = {
         "CITY_SHADER": "$(execpath :city_shader)",
         "CLOUD_SHADER": "$(execpath :cloud_shader)",
+        "CONDENSATION_SHADER": "$(execpath :condensation_shader)",
         "CITY_MAP": "$(execpath //assets:nyc.city)",
     },
     compile_data = [
@@ -36,6 +43,8 @@ rust_library(
         "//assets:nyc.city",
         ":city_shader",
         ":cloud_shader",
+        ":condensation_shader",
+        "shaders/condensation.wesl",
         "shaders/clouds.wesl",
         "shaders/city.wesl",
     ],
@@ -78,5 +87,5 @@ rust_library(
     srcs = glob(["combat/**/*.rs"]),
     crate_root = "combat/lib.rs",
     deps = ["@crates//:bevy_math", "@crates//:fastrand"],
-    visibility = ["//tests/unit:__pkg__"],
+    visibility = ["//tests/unit:__pkg__", "//tests/check:__pkg__"],
 )

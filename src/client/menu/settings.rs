@@ -3,13 +3,16 @@ use std::path::{Path, PathBuf};
 
 use bevy::log::warn;
 
-/// Where the game keeps `file`: beside the settings, in `SUPERMAAM_CONFIG` or the config directory.
-pub(crate) fn path(file: &str) -> Option<PathBuf> {
+/// Save and settings directory, optionally overridden by `SUPERMAAM_CONFIG`.
+pub(crate) fn directory() -> Option<PathBuf> {
     let var = |name| std::env::var_os(name).filter(|value| !value.is_empty());
-    let dir = var("SUPERMAAM_CONFIG")
+    var("SUPERMAAM_CONFIG")
         .map(PathBuf::from)
-        .or_else(|| Some(dirs::config_dir()?.join("supermaam")))?;
-    Some(dir.join(file))
+        .or_else(|| Some(dirs::config_dir()?.join("supermaam")))
+}
+
+pub(crate) fn path(file: &str) -> Option<PathBuf> {
+    Some(directory()?.join(file))
 }
 
 #[must_use]

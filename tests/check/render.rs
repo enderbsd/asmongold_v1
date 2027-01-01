@@ -2,6 +2,7 @@
 //! camera before measuring wall time so pipeline compilation is excluded.
 #![forbid(unsafe_code)]
 mod capture;
+mod flight;
 use bevy::{
     app::{AppExit, ScheduleRunnerPlugin},
     camera::RenderTarget,
@@ -12,8 +13,8 @@ use bevy::{
     },
     winit::WinitPlugin,
 };
-use gameplay::{CityRenderPlugin, CloudPlugin, GameplayPlugin};
-use menu::{Screen, fov::Fov, ui::Overlay};
+use gameplay::{CityRenderPlugin, CloudPlugin, CondensationPlugin, CrystalKagune, GameplayPlugin};
+use menu::{Screen, fov::Fov, save::Start, ui::Overlay};
 use std::time::{Duration, Instant};
 
 const WARM: usize = 120;
@@ -24,11 +25,29 @@ fn main() {
     app.add_plugins(DefaultPlugins.build().disable::<WinitPlugin>())
         .add_plugins(ScheduleRunnerPlugin::run_loop(Duration::ZERO))
         .insert_state(Screen::Playing)
+        .init_resource::<Start>()
         .init_resource::<Overlay>()
         .init_resource::<Fov>()
-        .add_plugins((CityRenderPlugin, CloudPlugin, GameplayPlugin))
+        .add_plugins((
+            CityRenderPlugin,
+            CloudPlugin,
+            CondensationPlugin,
+            GameplayPlugin,
+        ))
         .add_systems(PostStartup, target);
-    if std::env::var_os("SWARM_CITY_OUT").is_some() {
+    if std::env::var_os("SWARM_FLIGHT_OUT").is_some()
+        || std::env::var_os("SWARM_FLIGHT_BENCH").is_some()
+    {
+        flight::setup(&mut app);
+    } else if std::env::var_os("SWARM_MONSTER_OUT").is_some() {
+        app.insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
+            Duration::from_secs_f64(1. / 60.),
+        ))
+        .add_systems(
+            PostUpdate,
+            monster_portrait.before(TransformSystems::Propagate),
+        );
+    } else if std::env::var_os("SWARM_CITY_OUT").is_some() {
         app.add_systems(PostUpdate, photograph.before(TransformSystems::Propagate));
     } else {
         app.add_systems(PostUpdate, sample.before(TransformSystems::Propagate));
@@ -77,22 +96,78 @@ fn photograph(
     *camera.0 = Transform::from_translation(eye).looking_at(target, Vec3::Y);
     *frame += 1;
     if (*frame).is_multiple_of(WARM) {
-        let RenderTarget::Image(image) = camera.1 else {
-            panic!("expected offscreen camera")
-        };
-        commands
-            .spawn(Screenshot::image(image.handle.clone()))
-            .observe(
-                move |shot: On<ScreenshotCaptured>, mut exit: MessageWriter<AppExit>| {
-                    let dir = std::env::var_os("SWARM_CITY_OUT").expect("capture directory");
-                    let path = std::path::PathBuf::from(dir).join(format!("{name}.ppm"));
-                    capture::write_ppm(&path, &shot.image);
-                    if index + 1 == VIEWS.len() {
-                        exit.write(AppExit::Success);
-                    }
-                },
-            );
+        capture_view(
+            &mut commands,
+            camera.1,
+            "SWARM_CITY_OUT",
+            name,
+            index + 1 == VIEWS.len(),
+        );
     }
+}
+
+type PortraitSubject = (With<CrystalKagune>, Without<Camera3d>);
+
+fn monster_portrait(
+    mut commands: Commands,
+    mut frame: Local<usize>,
+    mut subject: Local<Option<Entity>>,
+    monsters: Query<(Entity, &Transform), PortraitSubject>,
+    mut camera: Single<(&mut Transform, &RenderTarget), With<Camera3d>>,
+) {
+    let id = *subject.get_or_insert_with(|| {
+        monsters
+            .iter()
+            .min_by(|a, b| {
+                a.1.translation
+                    .length_squared()
+                    .total_cmp(&b.1.translation.length_squared())
+            })
+            .expect("opening crystal monster")
+            .0
+    });
+    let (_, pose) = monsters.get(id).expect("same subject");
+    *frame += 1;
+    let (name, eye, at) = match *frame {
+        1..=110 => ("front", Vec3::new(0.85, 0.32, -3.05), 110),
+        111..=160 => ("fold", Vec3::new(-1.25, 0.24, -2.95), 160),
+        _ => ("back", Vec3::new(-0.48, 0.62, 3.45), 225),
+    };
+    *camera.0 = Transform::from_translation(pose.transform_point(eye))
+        .looking_at(pose.translation + Vec3::Y * 0.22, Vec3::Y);
+    if *frame == at {
+        capture_view(
+            &mut commands,
+            camera.1,
+            "SWARM_MONSTER_OUT",
+            name,
+            at == 225,
+        );
+    }
+}
+
+fn capture_view(
+    commands: &mut Commands,
+    target: &RenderTarget,
+    output: &'static str,
+    name: &'static str,
+    last: bool,
+) {
+    let RenderTarget::Image(image) = target else {
+        panic!("expected offscreen camera")
+    };
+    commands
+        .spawn(Screenshot::image(image.handle.clone()))
+        .observe(
+            move |shot: On<ScreenshotCaptured>, mut exit: MessageWriter<AppExit>| {
+                let dir = std::env::var_os(output).expect("capture directory");
+                let path = std::path::PathBuf::from(dir).join(format!("{name}.ppm"));
+                capture::write_ppm(&path, &shot.image);
+                if last {
+                    exit.write(AppExit::Success);
+                }
+            },
+        );
 }
 
 #[derive(Default)]

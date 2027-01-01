@@ -1,10 +1,10 @@
 //! Presentation-layer VFX plugin observing gameplay events and managing transient effects.
 
+pub(crate) mod condensation;
 mod levitate;
 mod particles;
 mod react;
 mod shockwave;
-mod trails;
 
 use crate::schedule::RenderSet;
 use bevy::prelude::*;
@@ -34,22 +34,14 @@ pub struct SpawnShockwave {
     pub shards: u8,
 }
 
-#[derive(Message, Clone, Copy, Debug)]
-pub struct SpawnTrail {
-    pub from: Vec3,
-    pub to: Vec3,
-    pub color: u32,
-    pub width: f32,
-}
-
 pub struct VfxPlugin;
 
 impl Plugin for VfxPlugin {
     fn build(&self, app: &mut App) {
+        condensation::setup(app);
         app.add_message::<SpawnBurst>()
             .add_message::<SpawnLevitate>()
             .add_message::<SpawnShockwave>()
-            .add_message::<SpawnTrail>()
             .add_systems(
                 Update,
                 (
@@ -58,7 +50,6 @@ impl Plugin for VfxPlugin {
                         particles::update_particles,
                         levitate::update_levitate,
                         shockwave::update_shockwaves,
-                        trails::update_trails,
                     ),
                 )
                     .chain()

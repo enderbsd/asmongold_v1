@@ -1,9 +1,11 @@
 //! A replenishing crowd of alien brutes with event-driven knockback and replenishment.
 mod ai;
 mod animate;
+pub(crate) mod kagune;
 mod rig;
 
 pub use ai::EnemyConfig;
+pub use kagune::CrystalKagune;
 pub use rig::CHEST_SOCKET_LOCAL;
 
 use crate::{

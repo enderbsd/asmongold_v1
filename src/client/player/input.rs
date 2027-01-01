@@ -2,7 +2,7 @@
 
 use crate::schedule::MatchState;
 use bevy::{
-    input::mouse::AccumulatedMouseMotion,
+    input::mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll},
     prelude::*,
     window::{CursorGrabMode, CursorOptions},
 };
@@ -84,7 +84,7 @@ impl PlayerInput {
 
 pub fn read_controls(
     (keys, mouse): (Res<ButtonInput<KeyCode>>, Res<ButtonInput<MouseButton>>),
-    motion: Res<AccumulatedMouseMotion>,
+    (motion, scroll): (Res<AccumulatedMouseMotion>, Res<AccumulatedMouseScroll>),
     mut match_state: ResMut<MatchState>,
     mut input: ResMut<PlayerInput>,
     window: Single<&Window>,
@@ -118,8 +118,10 @@ pub fn read_controls(
         input.move_axes = Vec3::ZERO;
         return;
     }
-    if keys.just_pressed(KeyCode::KeyV) {
-        input.first_person = !input.first_person;
+    // Scroll in to look through the hero's eyes, out to go back over the shoulder.
+    let wheel = scroll.into_inner().delta.y;
+    if wheel != 0. {
+        input.first_person = wheel > 0.;
     }
     if keys.just_pressed(KeyCode::KeyQ) {
         input.left_shoulder = !input.left_shoulder;

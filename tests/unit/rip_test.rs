@@ -1,13 +1,16 @@
 //! Exercise the actual Bevy schedules and Rapier collision filters without a display.
 use bevy::{
-    input::mouse::AccumulatedMouseMotion, prelude::*, state::app::StatesPlugin,
-    time::TimeUpdateStrategy, window::CursorOptions,
+    input::mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll},
+    prelude::*,
+    state::app::StatesPlugin,
+    time::TimeUpdateStrategy,
+    window::CursorOptions,
 };
 use bevy_rapier3d::prelude::{CollisionGroups, Velocity};
 use combat::{FinisherDeck, FinisherKind, FlightPhase, MONSTER_COUNT, RipPhase};
 use gameplay::{
-    GROUP_WORLD, GameplayPlugin, MatchState, Monster, MonsterState, Player, PlayerInput,
-    PlayerMotion, RipState,
+    CameraRig, CrystalKagune, GROUP_WORLD, GameplayPlugin, MatchState, Monster, MonsterState,
+    Player, PlayerInput, PlayerMotion, RipState,
 };
 use menu::{
     Screen,
@@ -37,6 +40,7 @@ fn arena_from(start: Option<Saved>) -> App {
         .init_resource::<ButtonInput<KeyCode>>()
         .init_resource::<ButtonInput<MouseButton>>()
         .init_resource::<AccumulatedMouseMotion>()
+        .init_resource::<AccumulatedMouseScroll>()
         .add_plugins(GameplayPlugin);
     app.world_mut().spawn((
         Window {
@@ -83,6 +87,10 @@ fn living(world: &mut World) -> usize {
 }
 
 fn start_rip(app: &mut App) -> (Entity, Entity) {
+    start_rip_on(app, None)
+}
+
+fn start_rip_on(app: &mut App, target: Option<Entity>) -> (Entity, Entity) {
     let world = app.world_mut();
     let hero = world
         .query_filtered::<&Transform, With<Player>>()
@@ -93,7 +101,7 @@ fn start_rip(app: &mut App) -> (Entity, Entity) {
         let (id, monster, mut pose) = world
             .query::<(Entity, &Monster, &mut Transform)>()
             .iter_mut(world)
-            .find(|(_, m, _)| m.state == MonsterState::Stalking)
+            .find(|(id, m, _)| m.state == MonsterState::Stalking && target.is_none_or(|t| t == *id))
             .expect("living alien");
         pose.translation = hero.with_y(1.28) + Vec3::NEG_Z * 3.;
         pose.rotation = Quat::from_rotation_y(std::f32::consts::PI);
@@ -104,6 +112,56 @@ fn start_rip(app: &mut App) -> (Entity, Entity) {
     let action = app.world().resource::<RipState>().active.expect("grabbed");
     assert_eq!(action.victim, victim);
     (victim, arm)
+}
+
+#[test]
+fn crystal_fans_move_with_the_torso_and_leave_with_the_victim() {
+    let mut app = arena();
+    let world = app.world_mut();
+    let fans: Vec<_> = world
+        .query::<(Entity, &CrystalKagune)>()
+        .iter(world)
+        .map(|(id, fan)| (id, fan.blades))
+        .collect();
+    assert_eq!(fans.len(), usize::from(MONSTER_COUNT).div_ceil(5));
+    let (id, blades) = fans[0];
+    assert_eq!(blades.len(), 22);
+    let first = blades[0];
+    let torso = world.get::<ChildOf>(first).unwrap().parent();
+    for (i, blade) in blades.iter().enumerate() {
+        let mesh = world.get::<Mesh3d>(*blade).unwrap();
+        assert_eq!(mesh, world.get::<Mesh3d>(fans[1].1[i]).unwrap());
+        let normals = world
+            .resource::<Assets<Mesh>>()
+            .get(&mesh.0)
+            .unwrap()
+            .attribute(Mesh::ATTRIBUTE_NORMAL)
+            .unwrap()
+            .as_float3()
+            .unwrap();
+        assert!(
+            normals.len() > 100 && normals.iter().all(|n| Vec3::from_array(*n).is_normalized())
+        );
+    }
+    let pose = *world.get::<Transform>(first).unwrap();
+    frames(&mut app, 8);
+    assert_ne!(
+        pose.rotation,
+        app.world().get::<Transform>(first).unwrap().rotation
+    );
+    let (_, arm) = start_rip_on(&mut app, Some(id));
+    frames(&mut app, 13);
+    assert!(app.world().get::<ChildOf>(arm).is_none());
+    for blade in blades {
+        assert_eq!(app.world().get::<ChildOf>(blade).unwrap().parent(), torso);
+    }
+    frames(&mut app, 240);
+    assert!(
+        blades
+            .iter()
+            .all(|&blade| app.world().get_entity(blade).is_err())
+    );
+    assert_eq!(living(app.world_mut()), usize::from(MONSTER_COUNT));
 }
 
 #[test]
@@ -472,4 +530,240 @@ fn continue_resumes_the_saved_place_and_count_and_enter_starts_over() {
         "Enter starts over at the start, hero at {hero}"
     );
     assert_eq!(world.resource::<MatchState>().ripped, 0);
+}
+
+#[test]
+fn scrolling_in_looks_through_the_eyes_and_out_returns_over_the_shoulder() {
+    let mut app = arena();
+    let scroll = |app: &mut App, lines: f32| {
+        app.world_mut()
+            .resource_mut::<AccumulatedMouseScroll>()
+            .delta = Vec2::new(0., lines);
+        app.update();
+        app.world().resource::<PlayerInput>().first_person
+    };
+    assert!(!scroll(&mut app, 0.), "the fight starts over the shoulder");
+    assert!(scroll(&mut app, 1.), "scrolling in enters first person");
+    assert!(scroll(&mut app, 0.), "a still wheel keeps the view");
+    assert!(
+        scroll(&mut app, 2.),
+        "scrolling further in stays in first person"
+    );
+    assert!(
+        !scroll(&mut app, -1.),
+        "scrolling out returns over the shoulder"
+    );
+    assert!(
+        !scroll(&mut app, -1.),
+        "scrolling further out stays over the shoulder"
+    );
+}
+
+#[test]
+fn the_view_glides_between_the_shoulder_and_the_eyes() {
+    let mut app = arena();
+    frames(&mut app, 50);
+    // How far behind the hero the camera hangs, across the ground.
+    let behind = |app: &mut App| {
+        let world = app.world_mut();
+        let hero = world
+            .query_filtered::<&Transform, With<Player>>()
+            .single(world)
+            .expect("player")
+            .translation;
+        let rig = world.resource::<CameraRig>();
+        ((rig.eye - hero).xz().length(), rig.inside)
+    };
+    let (shoulder, inside) = behind(&mut app);
+    assert!(
+        shoulder > 3. && !inside,
+        "starts over the shoulder, {shoulder} m back"
+    );
+    for (lines, toward) in [(1., 0.), (-1., shoulder)] {
+        app.world_mut()
+            .resource_mut::<AccumulatedMouseScroll>()
+            .delta = Vec2::new(0., lines);
+        app.update();
+        app.world_mut()
+            .resource_mut::<AccumulatedMouseScroll>()
+            .delta = Vec2::ZERO;
+        let mut last = behind(&mut app).0;
+        assert!(
+            (last - toward).abs() > 0.8 * shoulder,
+            "the first frame only starts the glide, {last} m back"
+        );
+        // 20 ms frames: 0.35 s of glide is 18 of them.
+        for _ in 0..17 {
+            app.update();
+            let now = behind(&mut app).0;
+            assert!(
+                (now - toward).abs() < (last - toward).abs() + 1e-4,
+                "{now} after {last}"
+            );
+            last = now;
+        }
+        frames(&mut app, 2);
+        let (end, inside) = behind(&mut app);
+        assert!((end - toward).abs() < 0.05, "arrives, {end} m back");
+        assert_eq!(
+            inside,
+            lines > 0.,
+            "the body swaps for the hands only in the head"
+        );
+    }
+}
+
+mod condensation {
+    use super::{arena, frames};
+    use bevy::{mesh::VertexAttributeValues, prelude::*, time::TimeUpdateStrategy};
+    use bevy_rapier3d::prelude::{Collider, CollisionGroups, Group};
+    use combat::FlightPhase;
+    use gameplay::{FlightRibbon, GROUP_WORLD, Player, PlayerInput, PlayerMotion};
+    use menu::ui::Overlay;
+    use std::time::Duration;
+
+    fn airborne(fps: u16, velocity: Vec3) -> App {
+        let mut app = arena();
+        app.insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_secs_f64(
+            1. / f64::from(fps),
+        )));
+        let world = app.world_mut();
+        let start = Vec3::Y * 400.;
+        world
+            .query_filtered::<&mut Transform, With<Player>>()
+            .single_mut(world)
+            .unwrap()
+            .translation = start;
+        world
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .press(KeyCode::Space);
+        let mut motion = world.resource_mut::<PlayerMotion>();
+        motion.previous = start;
+        motion.speed = velocity;
+        motion.flight.velocity = velocity;
+        motion.flight.phase = FlightPhase::Flying {
+            boost: false,
+            bank: 0.,
+        };
+        frames(&mut app, fps / 3);
+        app
+    }
+
+    fn ribbons(app: &mut App, showing: bool) -> Vec<Mesh3d> {
+        let world = app.world_mut();
+        let meshes: Vec<_> = world
+            .query_filtered::<(&Visibility, &Mesh3d), With<FlightRibbon>>()
+            .iter(world)
+            .map(|(v, mesh)| {
+                assert_eq!(*v != Visibility::Hidden, showing);
+                mesh.clone()
+            })
+            .collect();
+        assert_eq!(meshes.len(), 2);
+        meshes
+    }
+
+    fn geometry<'a>(app: &'a App, handle: &Mesh3d) -> (&'a [[f32; 3]], f32) {
+        let mesh = app
+            .world()
+            .resource::<Assets<Mesh>>()
+            .get(&handle.0)
+            .unwrap();
+        let Some(VertexAttributeValues::Float32x4(flow)) = mesh.attribute(Mesh::ATTRIBUTE_COLOR)
+        else {
+            panic!("missing flow data")
+        };
+        let points = mesh
+            .attribute(Mesh::ATTRIBUTE_POSITION)
+            .unwrap()
+            .as_float3()
+            .unwrap();
+        assert!(points.iter().flatten().all(|x| x.is_finite()));
+        (points, flow[0][1])
+    }
+
+    #[test]
+    fn length_and_density_follow_distance_at_different_frame_rates() {
+        for fps in [30, 60, 144] {
+            for (velocity, length, opacity) in
+                [(Vec3::NEG_Z * 85., 7., 0.18), (Vec3::Y * 28., 2.5, 0.06)]
+            {
+                let mut app = airborne(fps, velocity);
+                for mesh in ribbons(&mut app, true) {
+                    let (points, alpha) = geometry(&app, &mesh);
+                    let center =
+                        |pair: &[[f32; 3]]| (Vec3::from(pair[0]) + Vec3::from(pair[1])) * 0.5;
+                    let span = center(points) - center(&points[points.len() - 2..]);
+                    assert!(
+                        (span - velocity.normalize() * length).length() < 0.02,
+                        "{fps} FPS, span {span}"
+                    );
+                    assert!((alpha - opacity).abs() < 0.001, "{fps} FPS, alpha {alpha}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn freeze_turn_switch_fade_and_reset_reuse_the_same_meshes() {
+        let mut app = airborne(60, Vec3::NEG_Z * 85.);
+        let handles = ribbons(&mut app, true);
+        let pose = geometry(&app, &handles[0]).0.to_vec();
+        app.insert_resource(Overlay::Settings);
+        frames(&mut app, 5);
+        assert_eq!(pose, geometry(&app, &handles[0]).0);
+        app.insert_resource(Overlay::None);
+        app.world_mut().resource_mut::<PlayerInput>().yaw = 1.5;
+        frames(&mut app, 4);
+        let (points, _) = geometry(&app, &handles[0]);
+        assert!(
+            points
+                .windows(2)
+                .all(|p| Vec3::from(p[0]).distance(Vec3::from(p[1])) < 0.8)
+        );
+        app.world_mut().resource_mut::<PlayerInput>().first_person = true;
+        frames(&mut app, 24);
+        assert_eq!(handles, ribbons(&mut app, false));
+        app.world_mut().resource_mut::<PlayerInput>().first_person = false;
+        app.update();
+        ribbons(&mut app, false);
+        frames(&mut app, 26);
+        ribbons(&mut app, true);
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .release(KeyCode::Space);
+        frames(&mut app, 6);
+        let (_, fading) = geometry(&app, &handles[0]);
+        assert!(fading > 0. && fading < 0.16);
+        frames(&mut app, 10);
+        assert_eq!(handles, ribbons(&mut app, false));
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .press(KeyCode::Enter);
+        app.update();
+        assert_eq!(handles, ribbons(&mut app, false));
+    }
+
+    #[test]
+    fn blocked_boost_stops_emission() {
+        let mut app = airborne(60, Vec3::NEG_Z * 85.);
+        ribbons(&mut app, true);
+        let world = app.world_mut();
+        let pos = world
+            .query_filtered::<&Transform, With<Player>>()
+            .single(world)
+            .unwrap()
+            .translation;
+        world.spawn((
+            Transform::from_translation(pos + Vec3::NEG_Z * 5.),
+            Collider::cuboid(10., 10., 1.),
+            CollisionGroups::new(GROUP_WORLD, Group::ALL),
+        ));
+        let mut keys = world.resource_mut::<ButtonInput<KeyCode>>();
+        keys.press(KeyCode::KeyW);
+        keys.press(KeyCode::ShiftLeft);
+        frames(&mut app, 30);
+        assert!(app.world().resource::<PlayerMotion>().flight.is_boosted());
+        ribbons(&mut app, false);
+    }
 }

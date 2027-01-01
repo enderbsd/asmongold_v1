@@ -29,7 +29,7 @@ use input::Input;
 use input::actions::{Action, Device};
 use input::device::Pads;
 use placement::Kept;
-use save::{SaveGame, SavedGame, Start};
+use save::{SaveGame, SaveSlots, Saved, Slot, Start};
 use ui::focus::{self, Scope};
 use ui::scale::Scale;
 use ui::settings::Tab;
@@ -60,11 +60,10 @@ pub struct WindowView {
 }
 
 /// What the player asked of the game this frame, from the title screen or the settings: one click, one move.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug)]
 pub(crate) enum Move {
-    NewGame,
-    Continue,
-    Save,
+    Play(Slot, Option<Saved>),
+    Save(Slot),
     Quit,
     ExitToTitleScreen,
 }
@@ -98,7 +97,7 @@ impl Plugin for MenuPlugin {
         .insert_resource(Fov::load())
         .insert_resource(Kept::load())
         .insert_resource(Pads::open())
-        .insert_resource(SavedGame(save::load()))
+        .insert_resource(SaveSlots::load(settings::directory()))
         .init_resource::<Start>()
         .add_message::<SaveGame>()
         .init_resource::<Overlay>()
@@ -315,7 +314,7 @@ fn draw(
     (mut overlay, mut shell): (ResMut<Overlay>, ResMut<Shell>),
     (mut mixer, mut scale, mut fov): (ResMut<Mixer>, ResMut<Scale>, ResMut<Fov>),
     (input, version): (Res<Input>, Res<Version>),
-    (saved, mut start): (Res<SavedGame>, ResMut<Start>),
+    (mut slots, mut start): (ResMut<SaveSlots>, ResMut<Start>),
     window: Single<&Window, With<PrimaryWindow>>,
     monitors: Query<(Entity, &Monitor)>,
     (mut exit, mut save): (MessageWriter<AppExit>, MessageWriter<SaveGame>),
@@ -347,24 +346,22 @@ fn draw(
         Screen::Title => ui::title_screen::window(
             ctx,
             &mut shell.art,
-            (&mut shown, version, saved.0.is_some()),
+            (&mut shown, version, &slots),
             &mut moved,
             &mut settings,
         ),
-        Screen::Playing => ui::settings::window(ctx, &mut shown, &mut settings, &mut moved),
+        Screen::Playing => ui::settings::window(ctx, &mut shown, &mut settings, &slots, &mut moved),
     }
     match moved {
-        Some(play @ (Move::NewGame | Move::Continue)) => {
-            start.0 = if play == Move::Continue {
-                saved.0
-            } else {
-                None
-            };
+        Some(Move::Play(slot, saved)) => {
+            slots.begin(slot);
+            start.0 = saved;
             next.set(Screen::Playing);
             shown = Overlay::None;
         }
-        Some(Move::Save) => {
-            save.write(SaveGame);
+        Some(Move::Save(slot)) => {
+            save.write(SaveGame(slot));
+            shown = Overlay::Settings;
         }
         Some(Move::ExitToTitleScreen) => next.set(Screen::Title),
         Some(Move::Quit) => {

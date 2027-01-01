@@ -2,9 +2,11 @@ mod art;
 
 pub(crate) use art::Art;
 
+use super::slots::{Action, Picker};
 use super::theme::{BUTTON_HEIGHT, FOOTER_HEIGHT, ROW_STEP};
 use super::{Overlay, about, settings, theme};
 use crate::Move;
+use crate::save::{SaveSlots, Status};
 use crate::version::Version;
 
 const BELOW_PLAY: f32 = 3.0 * ROW_STEP + FOOTER_HEIGHT;
@@ -38,7 +40,7 @@ fn version_line(painter: &egui::Painter, screen: egui::Rect, version: Version) {
 pub(crate) fn window(
     ctx: &egui::Context,
     art: &mut Option<Art>,
-    (overlay, version, continuable): (&mut Overlay, Version, bool),
+    (overlay, version, slots): (&mut Overlay, Version, &SaveSlots),
     moved: &mut Option<Move>,
     settings: &mut settings::Settings<'_>,
 ) {
@@ -85,7 +87,7 @@ pub(crate) fn window(
                         inner.min,
                         egui::vec2(inner.width(), PLAY_HEIGHT),
                     );
-                    if theme::button(ui, play, "Continue", true, continuable) {
+                    if theme::button(ui, play, "Continue", true, slots.can_continue()) {
                         return Some(Choice::Continue);
                     }
                     let new_game = egui::Rect::from_min_size(
@@ -95,7 +97,19 @@ pub(crate) fn window(
                     if theme::button(ui, new_game, "New Game", false, true) {
                         return Some(Choice::NewGame);
                     }
+                    if let Status::Failed(slot) = slots.status {
+                        ui.painter().text(
+                            inner.right_bottom() - egui::vec2(0., 8.),
+                            egui::Align2::RIGHT_BOTTOM,
+                            format!("Slot {} could not be saved", slot.number()),
+                            theme::font(16.),
+                            theme::IVORY,
+                        );
+                    }
                 }
+                Overlay::Slots(picker) => page(ui, rect, picker.title(), |ui| {
+                    picker.show(ui, slots, overlay, moved);
+                }),
                 Overlay::Settings => page(ui, rect, "Settings", |ui| settings.show(ui)),
                 Overlay::About => page(ui, rect, "About", |ui| about::section(ui, version)),
             }
@@ -103,12 +117,12 @@ pub(crate) fn window(
         })
         .inner;
     match choice {
-        Some(Choice::Continue) => *moved = Some(Move::Continue),
-        Some(Choice::NewGame) => *moved = Some(Move::NewGame),
+        Some(Choice::Continue) => *overlay = Overlay::Slots(Picker::new(Action::Continue)),
+        Some(Choice::NewGame) => *overlay = Overlay::Slots(Picker::new(Action::New)),
         Some(Choice::Settings) => *overlay = Overlay::Settings,
         Some(Choice::About) => *overlay = Overlay::About,
         Some(Choice::Exit) => *moved = Some(Move::Quit),
-        Some(Choice::Back) => *overlay = Overlay::None,
+        Some(Choice::Back) => *overlay = super::settings_toggled(*overlay),
         None => {}
     }
 }

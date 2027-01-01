@@ -30,14 +30,15 @@ use weapon::RipPlugin;
 pub use audio::{AudioPlugin, PlaySfx};
 pub use city::material::{CityMaterial, CityRenderPlugin};
 pub use clouds::CloudPlugin;
-pub use enemy::{EnemyConfig, Monster, MonsterState};
+pub use enemy::{CrystalKagune, EnemyConfig, Monster, MonsterState};
 pub use events::{BlitzHitEvent, DashEvent, FlightEvent, RipEvent};
 pub use hud::HudPlugin;
 pub use land::{SUN, daylight_ev};
 pub use physics::GROUP_WORLD;
-pub use player::{MovementConfig, Player, PlayerInput, PlayerMotion};
+pub use player::{CameraRig, MovementConfig, Player, PlayerInput, PlayerMotion};
 pub use save::SavePlugin;
-pub use schedule::{ArenaScoped, MatchState};
+pub use schedule::{ArenaScoped, MatchState, RenderSet};
+pub use vfx::condensation::{CondensationConfig, CondensationPlugin, FlightRibbon};
 pub use weapon::RipState;
 
 /// Complete game simulation, usable without a renderer, audio device or window backend.

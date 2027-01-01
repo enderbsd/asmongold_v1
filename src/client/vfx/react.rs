@@ -1,20 +1,14 @@
 //! Translate domain gameplay events and continuous flight state into VFX spawn messages.
 
-use super::{SpawnBurst, SpawnLevitate, SpawnShockwave, SpawnTrail};
+use super::{SpawnBurst, SpawnLevitate, SpawnShockwave};
 use crate::{
     events::{BlitzHitEvent, DashEvent, FlightEvent, RipEvent},
     kit::{ICHOR, LIGHT, OFFWHITE, SAND},
-    player::{Player, PlayerInput, PlayerMotion},
+    player::{Player, PlayerMotion},
     schedule::MatchState,
 };
 use bevy::{ecs::system::SystemParam, prelude::*};
-use combat::{FinisherKind, FlightPhase};
-
-#[derive(Default)]
-pub struct ContinuousVfxState {
-    pebble_timer: f32,
-    prev_trail_pos: Option<Vec3>,
-}
+use combat::FinisherKind;
 
 #[derive(SystemParam)]
 pub struct DomainEvents<'w, 's> {
@@ -29,7 +23,6 @@ pub struct VfxWriters<'w> {
     bursts: MessageWriter<'w, SpawnBurst>,
     levitate: MessageWriter<'w, SpawnLevitate>,
     shockwaves: MessageWriter<'w, SpawnShockwave>,
-    trails: MessageWriter<'w, SpawnTrail>,
 }
 
 fn emit_flight_event(ev: FlightEvent, out: &mut VfxWriters<'_>) {
@@ -130,68 +123,16 @@ fn emit_rip_event(ev: RipEvent, out: &mut VfxWriters<'_>) {
     }
 }
 
-fn emit_continuous(
-    pos: Vec3,
-    dt: f32,
-    motion: &PlayerMotion,
-    input: &PlayerInput,
-    continuous: &mut ContinuousVfxState,
-    out: &mut VfxWriters<'_>,
-) {
-    if motion.flight.is_charging_committed() {
-        continuous.pebble_timer -= dt;
-        if continuous.pebble_timer <= 0. {
-            continuous.pebble_timer = 0.065;
-            out.levitate.write(SpawnLevitate {
-                at: pos.with_y(0.04),
-                radius: 2.9,
-                count: 4,
-            });
-        }
-    } else {
-        continuous.pebble_timer = 0.;
-    }
-
-    if motion.flight.is_flying() {
-        let boosted = motion.flight.is_boosted()
-            || matches!(motion.flight.phase, FlightPhase::Takeoff { .. });
-        let right = input.facing() * Quat::from_rotation_x(input.pitch) * Vec3::X;
-        if let Some(prev) = continuous.prev_trail_pos
-            && pos.distance_squared(prev) > 0.04
-        {
-            let color = if boosted { LIGHT } else { OFFWHITE };
-            let width = if boosted { 0.085 } else { 0.045 };
-            for side in [-0.42, 0.42] {
-                let offset = right * side;
-                out.trails.write(SpawnTrail {
-                    from: prev + offset,
-                    to: pos + offset,
-                    color,
-                    width,
-                });
-            }
-        }
-        continuous.prev_trail_pos = Some(pos);
-    } else {
-        continuous.prev_trail_pos = None;
-    }
-}
-
 pub fn react_to_events(
-    (state, motion, input, time): (
-        Res<MatchState>,
-        Res<PlayerMotion>,
-        Res<PlayerInput>,
-        Res<Time<Virtual>>,
-    ),
+    (state, motion, time): (Res<MatchState>, Res<PlayerMotion>, Res<Time<Virtual>>),
     player: Single<&Transform, With<Player>>,
-    mut continuous: Local<ContinuousVfxState>,
+    mut pebble_timer: Local<f32>,
     mut events: DomainEvents<'_, '_>,
     mut out: VfxWriters<'_>,
 ) {
     let state = state.into_inner();
     if state.reset {
-        *continuous = ContinuousVfxState::default();
+        *pebble_timer = 0.;
     }
     if !state.active {
         return;
@@ -220,12 +161,17 @@ pub fn react_to_events(
     for ev in events.rip.read() {
         emit_rip_event(*ev, &mut out);
     }
-    emit_continuous(
-        player.into_inner().translation,
-        time.into_inner().delta_secs().min(0.05),
-        motion.into_inner(),
-        input.into_inner(),
-        &mut continuous,
-        &mut out,
-    );
+    if motion.into_inner().flight.is_charging_committed() {
+        *pebble_timer -= time.into_inner().delta_secs().min(0.05);
+        if *pebble_timer <= 0. {
+            *pebble_timer = 0.065;
+            out.levitate.write(SpawnLevitate {
+                at: player.into_inner().translation.with_y(0.04),
+                radius: 2.9,
+                count: 4,
+            });
+        }
+    } else {
+        *pebble_timer = 0.;
+    }
 }

@@ -40,9 +40,15 @@ impl Default for CameraConfig {
     }
 }
 
+/// Seconds to glide between over the shoulder and first person.
+const VIEW_SWITCH_SECS: f32 = 0.35;
+
 #[derive(Resource, Default)]
 pub struct CameraRig {
+    /// The camera sits in the hero's head: show the first-person hands, not the body.
     pub inside: bool,
+    /// How far the glide into first person has come: 0 over the shoulder, 1 through the eyes.
+    pub view: f32,
     pub eye: Vec3,
     pub camera_rot: Quat,
     pub shake_offset: Vec3,
@@ -180,7 +186,7 @@ pub fn update_camera(
         Res<Fov>,
         Res<CameraConfig>,
     ),
-    (fixed_time, virtual_time): (Res<Time<Fixed>>, Res<Time<Virtual>>),
+    (fixed_time, virtual_time, real_time): (Res<Time<Fixed>>, Res<Time<Virtual>>, Res<Time<Real>>),
     observer: (ReadRapierContext, Single<&Transform, With<Player>>),
     mut camera: WorldCameraQuery<'_, '_>,
     mut rig: ResMut<CameraRig>,
@@ -226,8 +232,7 @@ pub fn update_camera(
     let boom =
         action.map_or(normal, |a| normal.lerp(action_boom(a), weight)) + rig.shake_offset + tremor;
     let mut fraction = 1.;
-    if !input.first_person
-        && let Ok(world) = physics.single()
+    if let Ok(world) = physics.single()
         && let Some((_, impact)) = world.cast_shape(
             eye,
             Quat::IDENTITY,
@@ -239,9 +244,19 @@ pub fn update_camera(
     {
         fraction = (impact.time_of_impact - 0.02).max(0.);
     }
-    rig.inside = input.first_person || fraction < 0.28;
+    let toward = if input.first_person { 1. } else { -1. };
+    let step = real_time.into_inner().delta_secs().min(0.05) / VIEW_SWITCH_SECS;
+    rig.view = (rig.view + toward * step).clamp(0., 1.);
+    // A wall too close behind puts the camera in the head at once.
+    let near = if fraction < 0.28 {
+        1.
+    } else {
+        // Smoothstep: ease out of one view and into the other.
+        rig.view * rig.view * 2_f32.mul_add(-rig.view, 3.)
+    };
+    rig.inside = near > 0.9;
     let (ref mut view, ref mut projection) = *camera;
-    let base_fov = if rig.inside { fov.0 + 6. } else { fov.0 };
+    let base_fov = fov.0 + 6. * near;
     if let Projection::Perspective(ref mut persp) = **projection {
         persp.fov = (base_fov + rig.fov_boost + rig.flight_fov
             - action.map_or(0., |a| a.kind.spec().zoom)
@@ -250,25 +265,18 @@ pub fn update_camera(
             .max(20.)
             .to_radians();
     }
-    let pos = if rig.inside {
-        eye + action.map_or(Vec3::ZERO, action_first_person_offset)
-            + rig.shake_offset * 0.45
-            + tremor
-    } else {
-        eye + boom * fraction
-    };
+    let through = eye
+        + action.map_or(Vec3::ZERO, action_first_person_offset)
+        + rig.shake_offset * 0.45
+        + tremor;
+    let pos = (eye + boom * fraction).lerp(through, near);
     let aim = |target| {
         Transform::from_translation(pos)
             .looking_at(target, Vec3::Y)
             .rotation
     };
-    let base = if rig.inside {
-        look
-    } else {
-        aim(eye + look * Vec3::new(0., -0.12, -4.5))
-    };
-    let bank =
-        Quat::from_rotation_z(motion.flight.bank_angle() * if rig.inside { 0.28 } else { 0.16 });
+    let base = aim(eye + look * Vec3::new(0., -0.12, -4.5)).slerp(look, near);
+    let bank = Quat::from_rotation_z(motion.flight.bank_angle() * (0.16 + 0.12 * near));
     let rotation = action.map_or(base * bank, |a| {
         let mut target = a.focus();
         if rig.inside {

@@ -1,5 +1,6 @@
 //! Shared procedural mesh and unlit/PBR material registry plus desert combat color palette.
 
+use crate::enemy::kagune::CrystalMeshes;
 use bevy::prelude::*;
 use std::collections::HashMap;
 
@@ -31,6 +32,7 @@ pub fn color(rgb: u32) -> Color {
 
 #[derive(Resource)]
 pub struct Kit {
+    pub crystals: CrystalMeshes,
     pub cube: Handle<Mesh>,
     pub cylinder: Handle<Mesh>,
     pub stone: Handle<Mesh>,
@@ -74,6 +76,7 @@ impl Kit {
             );
         }
         Self {
+            crystals: CrystalMeshes::new(meshes, materials),
             cube: meshes.add(Cuboid::default()),
             cylinder: meshes.add(Cylinder::new(1., 1.)),
             stone: meshes.add(

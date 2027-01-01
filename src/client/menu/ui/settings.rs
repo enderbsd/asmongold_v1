@@ -1,7 +1,9 @@
 use super::scale::{self, Scale};
+use super::slots::{self, Action, Picker};
 use super::{Overlay, theme};
 use crate::audio::Mixer;
 use crate::fov::{FOV_MAX, FOV_MIN, Fov};
+use crate::save::{SaveSlots, Status};
 use crate::{Move, WindowView, display};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -179,8 +181,13 @@ pub(crate) fn window(
     ctx: &egui::Context,
     overlay: &mut Overlay,
     settings: &mut Settings<'_>,
+    saves: &SaveSlots,
     moved: &mut Option<Move>,
 ) {
+    if let Overlay::Slots(picker) = *overlay {
+        slots::dialog(ctx, picker, overlay, saves, moved);
+        return;
+    }
     if *overlay != Overlay::Settings {
         return;
     }
@@ -191,7 +198,7 @@ pub(crate) fn window(
         let (_, rect) = ui.allocate_space(egui::vec2(ui.available_width(), footer));
         let row = rect.with_max_y(rect.top() + theme::BUTTON_HEIGHT);
         if theme::button(ui, row, "Save Game", false, true) {
-            *moved = Some(Move::Save);
+            *overlay = Overlay::Slots(Picker::new(Action::Save));
         }
         back = theme::button(
             ui,
@@ -201,6 +208,22 @@ pub(crate) fn window(
             true,
         );
         exit_game = theme::footer_button(ui, rect, "Exit Game");
+        let active = saves.active().number();
+        let status = match saves.status {
+            Status::Started => format!("Active slot  ·  {active}"),
+            Status::Saved => format!("Last saved to Slot {active}"),
+            Status::Failed(slot) => format!(
+                "Save failed in Slot {}  ·  Active slot {active}",
+                slot.number()
+            ),
+        };
+        ui.painter().text(
+            rect.right_bottom() - egui::vec2(0., 8.),
+            egui::Align2::RIGHT_BOTTOM,
+            status,
+            theme::font(17.),
+            theme::IVORY,
+        );
     });
     if exit_game {
         *moved = Some(Move::ExitToTitleScreen);

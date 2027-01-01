@@ -1,12 +1,17 @@
 //! Runtime hero and first-person gauntlet poses for combat finishers, Neo crouch, and flight.
 
 use super::{Actor, Joint, Part};
+use crate::vfx::condensation::Shoulders;
 use crate::{
     player::{CameraRig, Player, PlayerInput, PlayerMotion},
     weapon::{Action, RipState},
 };
 use bevy::prelude::*;
 use combat::FlightPhase;
+
+fn shoulder(side: f32) -> Vec3 {
+    Vec3::new(side * 0.314, 0.38, -0.04)
+}
 
 fn limb(a: Vec3, b: Vec3) -> Transform {
     let line = b - a;
@@ -184,6 +189,7 @@ pub fn animate_hero_rig(
     ),
     (fixed_time, virtual_time): (Res<Time<Fixed>>, Res<Time<Virtual>>),
     player: Single<&Transform, With<Player>>,
+    mut shoulders: ResMut<Shoulders>,
     mut joints: Query<(&Joint, &mut Transform, &mut Visibility), Without<Player>>,
 ) {
     let input = input.into_inner();
@@ -208,12 +214,16 @@ pub fn animate_hero_rig(
         action,
         virtual_time.into_inner().elapsed_secs(),
     );
+    let chest = pose.hero * pose.torso;
+    shoulders.center = pos;
+    shoulders.roots = [-1., 1.]
+        .map(|side| chest.transform_point(shoulder(side) + Vec3::new(side * 0.085, 0., 0.045)));
     let hands = Transform::from_translation(rig.eye).with_rotation(rig.camera_rot);
     for (joint, mut transform, mut visibility) in &mut joints {
         let fp = joint.actor == Actor::Hands;
         let side = joint.side;
         let sway = motion.stride.sin() * side * (1. - weight);
-        let parent = if fp { hands } else { pose.hero * pose.torso };
+        let parent = if fp { hands } else { chest };
         if matches!(joint.part, Part::Thigh | Part::Shin | Part::Boot) {
             let kick = action.and_then(|a| a.kick(side));
             *visibility = if fp && !kick.is_some_and(|(_, _, w)| w > 0.) {
@@ -238,7 +248,7 @@ pub fn animate_hero_rig(
                 weight,
             )
         });
-        let shoulder = Vec3::new(side * 0.314, 0.38, -0.04);
+        let shoulder = shoulder(side);
         let elbow = if fp {
             Vec3::new(side * 0.43, -0.46, -0.09).lerp(fist, 0.28)
         } else {

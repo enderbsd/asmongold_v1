@@ -6,7 +6,10 @@ use bevy::{
     prelude::*,
     render::diagnostic::RenderDiagnosticsPlugin,
 };
-use gameplay::{AudioPlugin, CityRenderPlugin, CloudPlugin, GameplayPlugin, HudPlugin, SavePlugin};
+use gameplay::{
+    AudioPlugin, CityRenderPlugin, CloudPlugin, CondensationPlugin, GameplayPlugin, HudPlugin,
+    SavePlugin,
+};
 use menu::{MenuPlugin, NAME, ui::scale::MIN_POINTS, version::Version};
 
 fn main() {
@@ -34,6 +37,7 @@ fn main() {
     .add_plugins((
         CityRenderPlugin,
         CloudPlugin,
+        CondensationPlugin,
         GameplayPlugin,
         AudioPlugin,
         HudPlugin,

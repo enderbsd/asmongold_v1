@@ -1,31 +1,23 @@
-//! Keeping the fight: on the Save Game button, every 30 s of play, on leaving the fight, and on quitting.
-
+//! Save the active fight before the title transition resets it, and on quit.
 use crate::{
     player::{Player, PlayerInput},
-    schedule::{MatchState, RenderSet, fighting},
+    schedule::MatchState,
 };
 use bevy::prelude::*;
 use menu::{
     Screen,
-    save::{self, SaveGame, Saved, SavedGame},
+    save::{SaveGame, SaveSlots, Saved},
+    ui::Overlay,
 };
 
-/// Seconds of play between autosaves.
 const AUTOSAVE_EVERY: f32 = 30.;
 
 pub struct SavePlugin;
 
 impl Plugin for SavePlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(OnExit(Screen::Playing), ask_to_save)
-            .add_systems(
-                Update,
-                (autosave.run_if(fighting), keep_on_request)
-                    .chain()
-                    // Before the reset that leaving the fight starts moves the player back to the start.
-                    .before(RenderSet::Despawn),
-            )
-            .add_systems(Last, keep_on_quit);
+        app.add_systems(OnExit(Screen::Playing), leave)
+            .add_systems(Last, keep);
     }
 }
 
@@ -45,41 +37,34 @@ fn snapshot((player, input, match_state): Fight<'_, '_>) -> Saved {
     }
 }
 
-fn keep(saved: Saved, saved_game: &mut SavedGame) {
-    save::store(&saved);
-    saved_game.0 = Some(saved);
+fn leave(fight: Fight<'_, '_>, mut slots: ResMut<SaveSlots>) {
+    let slot = slots.active();
+    slots.store(slot, snapshot(fight));
 }
 
-fn ask_to_save(mut asks: MessageWriter<SaveGame>) {
-    asks.write(SaveGame);
-}
-
-fn autosave(time: Res<Time>, mut since: Local<f32>, mut asks: MessageWriter<SaveGame>) {
-    *since += time.into_inner().delta_secs();
-    if *since >= AUTOSAVE_EVERY {
-        *since = 0.;
-        asks.write(SaveGame);
-    }
-}
-
-fn keep_on_request(
-    mut asks: MessageReader<SaveGame>,
-    fight: Fight<'_, '_>,
-    mut saved_game: ResMut<SavedGame>,
-) {
-    if asks.read().count() > 0 {
-        keep(snapshot(fight), &mut saved_game);
-    }
-}
-
-/// Closing the window while fighting: there is no next frame to save in.
-fn keep_on_quit(
+// Read manual requests after egui has run. A manual save takes priority over
+// an autosave due in the same frame, so only the selected file is written.
+fn keep(
+    mut requests: MessageReader<SaveGame>,
     mut exits: MessageReader<AppExit>,
-    screen: Res<State<Screen>>,
+    (screen, overlay): (Res<State<Screen>>, Res<Overlay>),
+    time: Res<Time<Virtual>>,
+    mut since: Local<f32>,
     fight: Fight<'_, '_>,
-    mut saved_game: ResMut<SavedGame>,
+    mut slots: ResMut<SaveSlots>,
 ) {
-    if exits.read().count() > 0 && *screen.into_inner().get() == Screen::Playing {
-        keep(snapshot(fight), &mut saved_game);
+    let manual = requests.read().last().copied();
+    let quitting = exits.read().count() > 0;
+    if *screen.get() != Screen::Playing {
+        *since = 0.;
+        return;
+    }
+    if *overlay == Overlay::None {
+        *since += time.delta_secs();
+    }
+    if manual.is_some() || quitting || *since >= AUTOSAVE_EVERY {
+        let slot = manual.map_or(slots.active(), |request| request.0);
+        slots.store(slot, snapshot(fight));
+        *since = 0.;
     }
 }

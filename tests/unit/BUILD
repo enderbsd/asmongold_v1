@@ -34,7 +34,6 @@ MENU_TESTS = [
 BEVY_TESTS = [
     "pad_test",
     "placement_test",
-    "save_test",
 ]
 
 [
@@ -48,6 +47,16 @@ BEVY_TESTS = [
     )
     for name in BEVY_TESTS
 ]
+
+rust_test(
+    name = "save_test",
+    srcs = ["save_test.rs"],
+    deps = [
+        "//src/client:gameplay",
+        "//src/client/menu",
+        "@crates//:bevy",
+    ],
+)
 
 rust_test(
     name = "rip_test",
@@ -64,7 +73,7 @@ rust_test(
 # Every test, cross-built for the Windows runner (.github/workflows/ci.yml); manual: //tests/... means Linux.
 platform_binaries(
     name = "windows",
-    binaries = [":" + name for name in ["city_test", "combat_test", "rip_test"] + MENU_TESTS + BEVY_TESTS],
+    binaries = [":" + name for name in ["city_test", "combat_test", "rip_test", "save_test"] + MENU_TESTS + BEVY_TESTS],
     platform = "//bazel:windows_x86_64",
     tags = ["manual"],
     testonly = True,

@@ -6,12 +6,15 @@ use bevy::prelude::*;
 pub fn animate_monsters(
     rip: Res<RipState>,
     time: Res<Time>,
-    monsters: Query<(Entity, &Monster)>,
+    monsters: Query<(Entity, &Monster, Option<&super::CrystalKagune>)>,
     mut parts: Query<&mut Transform>,
 ) {
     let rip = rip.into_inner();
     let t = time.into_inner().elapsed_secs();
-    for (entity, m) in &monsters {
+    for (entity, m, kagune) in &monsters {
+        if let Some(fan) = kagune {
+            fan.animate(t, m.state, &mut parts);
+        }
         let stride = if m.state == MonsterState::Stalking {
             m.phase.sin() * 0.42
         } else {

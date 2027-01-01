@@ -3,6 +3,7 @@ mod controls;
 pub mod focus;
 pub mod scale;
 pub(crate) mod settings;
+pub mod slots;
 mod theme;
 pub(crate) mod title_screen;
 
@@ -14,19 +15,19 @@ pub enum Overlay {
     None,
     Settings,
     About,
+    Slots(slots::Picker),
 }
 
 pub(crate) fn install_theme(ctx: &egui::Context) {
     theme::install(ctx);
 }
 
-/// The settings opened, or whatever dialog is open closed: what Back and Settings do, there being nothing else to
-/// close.
+/// Back unwinds one menu level, including an overwrite prompt.
 #[must_use]
 pub fn settings_toggled(overlay: Overlay) -> Overlay {
-    if overlay == Overlay::None {
-        Overlay::Settings
-    } else {
-        Overlay::None
+    match overlay {
+        Overlay::None => Overlay::Settings,
+        Overlay::Slots(picker) => picker.back(),
+        Overlay::About | Overlay::Settings => Overlay::None,
     }
 }
