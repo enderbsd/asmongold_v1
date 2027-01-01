@@ -1,8 +1,8 @@
-//! Hero body and world-space first-person gauntlets synchronized to swings and chest-arm rips.
+//! Hero body and world-space first-person gauntlets synchronized to theatrical swings and rips.
 use super::{BLUE, Framing, INK, Kit, LIGHT, OFFWHITE, STEEL, YELLOW};
 use crate::{Player, Session};
 use bevy::{light::NotShadowCaster, prelude::*};
-use combat::SwingKind;
+use combat::{RipPhase, SwingKind, rip_phase};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Actor {
@@ -200,19 +200,31 @@ fn limb(a: Vec3, b: Vec3) -> Transform {
 fn hand_target(side: f32, session: &Session, is_fp: bool) -> (Vec3, Quat) {
     let sway = session.stride.sin() * side;
     if let Some(rip) = session.rip {
-        let p = rip.progress;
-        let pull = 1. - p * 0.45;
-        let jitter = (p * 38.).sin() * 0.025 * side;
+        let (phase, u) = rip_phase(rip.progress);
+        let reach = match phase {
+            RipPhase::Clamp => 0.4 + 0.6 * u,
+            RipPhase::Tug => 1.0 - 0.52 * u,
+            RipPhase::Snap => 0.48 - 0.24 * u,
+        };
+        let tremor = if phase == RipPhase::Clamp {
+            0.01
+        } else {
+            (rip.progress * 54.).sin() * 0.036 * side
+        };
         let base = if is_fp {
             Vec3::new(
-                side * (0.16 + jitter),
-                -0.18 - 0.05 * p,
-                -0.58 - 0.24 * pull,
+                side * (0.16 + tremor),
+                -0.16 - 0.08 * (1. - reach),
+                -0.46 - 0.38 * reach,
             )
         } else {
-            Vec3::new(side * (0.18 + jitter), 0.40 - 0.04 * p, -0.54 - 0.38 * pull)
+            Vec3::new(
+                side * (0.17 + tremor),
+                0.42 - 0.06 * (1. - reach),
+                -0.42 - 0.52 * reach,
+            )
         };
-        return (base, Quat::from_rotation_y(-side * 0.25));
+        return (base, Quat::from_rotation_y(-side * 0.28));
     }
 
     let pose = session.swing_pose;
@@ -221,34 +233,32 @@ fn hand_target(side: f32, session: &Session, is_fp: bool) -> (Vec3, Quat) {
         let two_hand = session.combo.active == Some(SwingKind::Overhead);
         if side > 0. {
             let offset = if is_fp {
-                Vec3::new(0., -0.20, -0.10) + pose.grip_offset * 0.72
+                Vec3::new(0., -0.22, -0.10) + pose.grip_offset * 0.72
             } else {
-                Vec3::new(0., 0.42, 0.) + pose.grip_offset * 0.78
+                Vec3::new(0., 0.44, 0.) + pose.grip_offset * 0.78
             };
             return (offset, pose.grip_rotation);
         }
         if two_hand {
             let offset = if is_fp {
-                Vec3::new(-0.12, -0.26, -0.10) + pose.grip_offset * 0.68
+                Vec3::new(-0.12, -0.28, -0.10) + pose.grip_offset * 0.68
             } else {
-                Vec3::new(-0.12, 0.36, 0.04) + pose.grip_offset * 0.74
+                Vec3::new(-0.12, 0.38, 0.04) + pose.grip_offset * 0.74
             };
             return (offset, pose.grip_rotation);
         }
-        // Counterbalance left hand.
         let counter = if is_fp {
-            Vec3::new(-0.34 - pose.torso_yaw * 0.14, -0.32 + 0.015 * sway, -0.44)
+            Vec3::new(-0.36 - pose.torso_yaw * 0.16, -0.32 + 0.015 * sway, -0.44)
         } else {
             Vec3::new(
-                -0.38 - pose.torso_yaw * 0.18,
+                -0.40 - pose.torso_yaw * 0.20,
                 0.30 + 0.02 * sway,
-                -0.28 + pose.torso_yaw * 0.15,
+                -0.28 + pose.torso_yaw * 0.18,
             )
         };
-        return (counter, Quat::from_rotation_y(-0.22));
+        return (counter, Quat::from_rotation_y(-0.24));
     }
 
-    // Empty-handed guard or shove.
     let shove = if session.combo.active == Some(SwingKind::Shove) {
         pose.lunge
     } else {
@@ -259,7 +269,7 @@ fn hand_target(side: f32, session: &Session, is_fp: bool) -> (Vec3, Quat) {
             Vec3::new(
                 side * (0.32 - 0.14 * shove),
                 -0.29 + 0.10 * shove + 0.014 * sway,
-                -0.48 - 0.32 * shove,
+                -0.48 - 0.34 * shove,
             ),
             Quat::from_rotation_y(side * 0.22),
         )
@@ -268,7 +278,7 @@ fn hand_target(side: f32, session: &Session, is_fp: bool) -> (Vec3, Quat) {
             Vec3::new(
                 side * (0.33 - 0.14 * shove),
                 0.42 + 0.08 * shove,
-                -0.42 - 0.42 * shove,
+                -0.42 - 0.46 * shove,
             ),
             Quat::from_rotation_y(side * 0.2),
         )
@@ -285,9 +295,14 @@ fn pose(joint: &Joint, session: &Session) -> Transform {
             .with_scale(Vec3::splat(0.76));
     }
     if matches!(joint.part, Part::Torso) {
-        let rip_lean = session.rip.map_or(0., |r| -0.24 * r.progress);
+        let rip_lean = session.rip.map_or(0., |r| match rip_phase(r.progress) {
+            (RipPhase::Clamp, u) => -0.26 * u,
+            (RipPhase::Tug, u) => -0.26 + 0.62 * u,
+            (RipPhase::Snap, u) => 0.36 * (1. - u),
+        });
+        let dash_lean = if session.dash.active() { -0.34 } else { 0. };
         let twist = session.swing_pose.torso_yaw;
-        let pitch = session.swing_pose.torso_pitch + rip_lean;
+        let pitch = session.swing_pose.torso_pitch + rip_lean + dash_lean;
         return Transform::from_rotation(Quat::from_euler(EulerRot::YXZ, twist, pitch, 0.));
     }
     let shoulder = Vec3::new(side * 0.314, 0.38, -0.04);

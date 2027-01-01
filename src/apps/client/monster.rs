@@ -1,4 +1,4 @@
-//! Large articulated alien monsters (~2.35 m tall) with one special center-chest arm each.
+//! Towering articulated alien brutes (~2.52 m tall) with one special center-chest arm each.
 use crate::{
     Player, Session, audio,
     scene::{
@@ -8,12 +8,17 @@ use crate::{
 };
 use bevy::prelude::*;
 use bevy_rapier3d::prelude::*;
-use combat::{DOMINO_MIN_SPEED, EDGE, MONSTER_COUNT, MONSTER_MASS, STEP, spawn_positions};
+use combat::{
+    DOMINO_MIN_SPEED, EDGE, MONSTER_COUNT, MONSTER_MASS, RipPhase, STEP, rip_phase, spawn_positions,
+};
 
-pub const MONSTER_HALF_H: f32 = 0.68;
-pub const MONSTER_RADIUS: f32 = 0.48;
+pub const MONSTER_HALF_H: f32 = 0.74;
+pub const MONSTER_RADIUS: f32 = 0.52;
 pub const MONSTER_START_Y: f32 = MONSTER_HALF_H + MONSTER_RADIUS + 0.02;
-pub const CHEST_SOCKET_LOCAL: Vec3 = Vec3::new(0., 0.24, -0.46);
+pub const CHEST_SOCKET_LOCAL: Vec3 = Vec3::new(0., 0.26, -0.50);
+
+const WINDUP_TIME: f32 = 0.68;
+const SWIPE_TIME: f32 = 0.42;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum MonsterState {
@@ -95,36 +100,36 @@ fn spawn_head_features(commands: &mut Commands, kit: &Kit, visual: Entity, crest
             (
                 &kit.stone,
                 crest,
-                [side * 0.64, 0.48, 0.04],
-                [0.24, 0.28, 0.30],
+                [side * 0.70, 0.54, 0.04],
+                [0.27, 0.31, 0.33],
                 -side * 0.3,
             ),
             (
                 &kit.cube,
                 OFFWHITE,
-                [side * 0.36, 1.38, -0.02],
-                [0.14, 0.38, 0.15],
+                [side * 0.40, 1.50, -0.02],
+                [0.16, 0.44, 0.16],
                 -side * 0.42,
             ),
             (
                 &kit.cube,
                 INK,
-                [side * 0.22, 1.03, -0.47],
-                [0.30, 0.18, 0.06],
+                [side * 0.24, 1.12, -0.52],
+                [0.33, 0.20, 0.06],
                 side * 0.26,
             ),
             (
                 &kit.cube,
                 EYE_GOLD,
-                [side * 0.21, 1.01, -0.505],
-                [0.16, 0.09, 0.03],
+                [side * 0.23, 1.10, -0.555],
+                [0.18, 0.10, 0.03],
                 side * 0.26,
             ),
             (
                 &kit.cube,
                 OFFWHITE,
-                [side * 0.18, 0.80, -0.50],
-                [0.08, 0.14, 0.04],
+                [side * 0.20, 0.86, -0.55],
+                [0.09, 0.16, 0.04],
                 -side * 0.12,
             ),
         ] {
@@ -151,43 +156,43 @@ fn spawn_body_and_head(
         (
             &kit.cube,
             skin,
-            [0., 0.14, 0.04],
-            [1.08, 0.96, 0.80],
+            [0., 0.16, 0.04],
+            [1.18, 1.06, 0.88],
             Quat::IDENTITY,
         ),
         (
             &kit.cube,
             crest,
-            [0., 0.56, 0.14],
-            [1.24, 0.36, 0.72],
+            [0., 0.62, 0.15],
+            [1.36, 0.40, 0.78],
             Quat::IDENTITY,
         ),
         (
             &kit.cube,
             INK,
-            [0., -0.34, 0.02],
-            [0.84, 0.28, 0.64],
+            [0., -0.38, 0.02],
+            [0.92, 0.30, 0.70],
             Quat::IDENTITY,
         ),
         (
             &kit.cube,
             skin,
-            [0., 0.94, -0.10],
-            [0.84, 0.58, 0.72],
+            [0., 1.02, -0.11],
+            [0.92, 0.64, 0.78],
             Quat::IDENTITY,
         ),
         (
             &kit.cube,
             crest,
-            [0., 1.24, 0.02],
-            [0.64, 0.16, 0.64],
+            [0., 1.35, 0.02],
+            [0.70, 0.18, 0.70],
             Quat::IDENTITY,
         ),
         (
             &kit.cube,
             INK,
-            [0., 0.78, -0.46],
-            [0.54, 0.16, 0.06],
+            [0., 0.84, -0.51],
+            [0.58, 0.18, 0.06],
             Quat::IDENTITY,
         ),
     ] {
@@ -209,7 +214,7 @@ fn spawn_body_and_head(
         SOCKET_DARK,
         part_pose(
             CHEST_SOCKET_LOCAL.into(),
-            [0.24, 0.14, 0.24],
+            [0.27, 0.16, 0.27],
             Quat::from_rotation_x(std::f32::consts::FRAC_PI_2),
         ),
     );
@@ -220,8 +225,8 @@ fn spawn_body_and_head(
         &kit.stone,
         ICHOR,
         part_pose(
-            (CHEST_SOCKET_LOCAL + Vec3::new(0., 0., -0.04)).into(),
-            [0.15, 0.15, 0.09],
+            (CHEST_SOCKET_LOCAL + Vec3::new(0., 0., -0.05)).into(),
+            [0.17, 0.17, 0.10],
             Quat::IDENTITY,
         ),
     )
@@ -230,7 +235,7 @@ fn spawn_body_and_head(
 fn spawn_leg(commands: &mut Commands, kit: &Kit, parent: Entity, crest: u32, side: f32) -> Entity {
     let hip = commands
         .spawn((
-            Transform::from_xyz(side * 0.30, -0.42, 0.),
+            Transform::from_xyz(side * 0.33, -0.46, 0.),
             Visibility::Inherited,
             ChildOf(parent),
         ))
@@ -241,7 +246,7 @@ fn spawn_leg(commands: &mut Commands, kit: &Kit, parent: Entity, crest: u32, sid
         hip,
         &kit.cube,
         crest,
-        part_pose([0., -0.26, 0.], [0.28, 0.52, 0.36], Quat::IDENTITY),
+        part_pose([0., -0.28, 0.], [0.31, 0.56, 0.40], Quat::IDENTITY),
     );
     spawn_piece(
         commands,
@@ -249,7 +254,7 @@ fn spawn_leg(commands: &mut Commands, kit: &Kit, parent: Entity, crest: u32, sid
         hip,
         &kit.cube,
         INK,
-        part_pose([0., -0.58, -0.06], [0.30, 0.22, 0.46], Quat::IDENTITY),
+        part_pose([0., -0.63, -0.07], [0.33, 0.24, 0.50], Quat::IDENTITY),
     );
     hip
 }
@@ -269,9 +274,9 @@ fn spawn_chest_arm(
         ))
         .id();
     for (mesh, paint, pos, size) in [
-        (&kit.cube, crest, [0., -0.04, -0.34], [0.26, 0.26, 0.68]),
-        (&kit.cube, ICHOR, [0., 0.0, -0.28], [0.30, 0.10, 0.18]),
-        (&kit.stone, STEEL, [0., -0.06, -0.68], [0.19, 0.19, 0.19]),
+        (&kit.cube, crest, [0., -0.04, -0.38], [0.29, 0.29, 0.74]),
+        (&kit.cube, ICHOR, [0., 0.0, -0.31], [0.33, 0.11, 0.20]),
+        (&kit.stone, STEEL, [0., -0.06, -0.74], [0.21, 0.21, 0.21]),
     ] {
         spawn_piece(
             commands,
@@ -284,7 +289,7 @@ fn spawn_chest_arm(
     }
     let forearm_vis = commands
         .spawn((
-            Transform::from_xyz(0., -0.06, -0.68).with_rotation(Quat::from_rotation_x(0.32)),
+            Transform::from_xyz(0., -0.06, -0.74).with_rotation(Quat::from_rotation_x(0.32)),
             Visibility::Inherited,
             ChildOf(chest_arm_root),
         ))
@@ -295,7 +300,7 @@ fn spawn_chest_arm(
         forearm_vis,
         &kit.cube,
         skin,
-        part_pose([0., 0.02, -0.38], [0.32, 0.30, 0.72], Quat::IDENTITY),
+        part_pose([0., 0.02, -0.42], [0.35, 0.33, 0.78], Quat::IDENTITY),
     );
     spawn_piece(
         commands,
@@ -303,9 +308,9 @@ fn spawn_chest_arm(
         forearm_vis,
         &kit.cube,
         INK,
-        part_pose([0., 0.04, -0.74], [0.38, 0.34, 0.26], Quat::IDENTITY),
+        part_pose([0., 0.04, -0.80], [0.42, 0.37, 0.29], Quat::IDENTITY),
     );
-    for (cx, cy, roll) in [(-0.14, 0.08, 0.25), (0.0, 0.12, 0.), (0.14, 0.08, -0.25)] {
+    for (cx, cy, roll) in [(-0.15, 0.09, 0.25), (0.0, 0.13, 0.), (0.15, 0.09, -0.25)] {
         spawn_piece(
             commands,
             kit,
@@ -313,8 +318,8 @@ fn spawn_chest_arm(
             &kit.cube,
             YELLOW,
             part_pose(
-                [cx, cy, -0.96],
-                [0.09, 0.11, 0.32],
+                [cx, cy, -1.04],
+                [0.10, 0.12, 0.36],
                 Quat::from_rotation_z(roll),
             ),
         );
@@ -340,11 +345,11 @@ fn spawn_one(commands: &mut Commands, kit: &Kit, index: usize, spot: Vec2) {
             Velocity::zero(),
             ExternalImpulse::default(),
             Damping {
-                linear_damping: 0.45,
-                angular_damping: 1.4,
+                linear_damping: 0.42,
+                angular_damping: 1.35,
             },
             Friction::coefficient(0.82),
-            Restitution::coefficient(0.22),
+            Restitution::coefficient(0.24),
             CollisionGroups::new(GROUP_MONSTER, Group::ALL),
             ActiveEvents::COLLISION_EVENTS,
             Ccd::enabled(),
@@ -367,8 +372,8 @@ fn spawn_one(commands: &mut Commands, kit: &Kit, index: usize, spot: Vec2) {
     let arm_target = commands
         .spawn((
             ArmTarget { monster: root },
-            Transform::from_translation(CHEST_SOCKET_LOCAL + Vec3::new(0., -0.02, -0.68)),
-            Collider::ball(0.62),
+            Transform::from_translation(CHEST_SOCKET_LOCAL + Vec3::new(0., -0.02, -0.74)),
+            Collider::ball(0.70),
             Sensor,
             CollisionGroups::new(GROUP_ARM_TARGET, Group::NONE),
             ChildOf(root),
@@ -379,10 +384,10 @@ fn spawn_one(commands: &mut Commands, kit: &Kit, index: usize, spot: Vec2) {
     commands.entity(root).insert(Monster {
         state: MonsterState::Stalking,
         palette,
-        speed: 3.1 + 0.85 * (fi * 3.71).sin(),
+        speed: 2.55 + 0.35 * (fi * 3.71).sin(),
         yaw,
         phase: fi * 1.3,
-        flank: if index.is_multiple_of(2) { 0.42 } else { -0.42 },
+        flank: if index.is_multiple_of(2) { 0.48 } else { -0.48 },
         has_arm: true,
         chest_arm_root,
         arm_target,
@@ -403,6 +408,38 @@ fn shortest_angle(from: f32, to: f32) -> f32 {
     diff
 }
 
+fn step_stalking(
+    m: &mut Monster,
+    pose: &mut Transform,
+    vel: &mut Velocity,
+    dir: Vec3,
+    dist: f32,
+    desired_yaw: f32,
+) {
+    let delta = shortest_angle(m.yaw, desired_yaw);
+    m.yaw += delta.clamp(-3.8 * STEP, 3.8 * STEP);
+    pose.rotation = Quat::from_rotation_y(m.yaw);
+    vel.angular = Vec3::ZERO;
+
+    let right = Vec3::new(-dir.z, 0., dir.x);
+    let flank_weight = ((dist - 2.8) / 6.5).clamp(0., 0.62);
+    let move_dir = (dir + right * (m.flank * flank_weight))
+        .try_normalize()
+        .unwrap_or(dir);
+    let desired = if dist > 2.0 {
+        move_dir * m.speed
+    } else {
+        Vec3::ZERO
+    };
+    vel.linear.x += (desired.x - vel.linear.x) * (8.5 * STEP).min(1.);
+    vel.linear.z += (desired.z - vel.linear.z) * (8.5 * STEP).min(1.);
+    m.phase += vel.linear.xz().length() * 2.1 * STEP;
+
+    if m.has_arm && dist < 3.4 && delta.abs() < 0.72 {
+        m.state = MonsterState::Windup { timer: WINDUP_TIME };
+    }
+}
+
 fn step_monster_state(
     m: &mut Monster,
     pose: &mut Transform,
@@ -418,44 +455,21 @@ fn step_monster_state(
     let desired_yaw = (-dir.x).atan2(-dir.z);
 
     match m.state {
-        MonsterState::Stalking => {
-            let delta = shortest_angle(m.yaw, desired_yaw);
-            m.yaw += delta.clamp(-5.8 * STEP, 5.8 * STEP);
-            pose.rotation = Quat::from_rotation_y(m.yaw);
-            vel.angular = Vec3::ZERO;
-
-            let right = Vec3::new(-dir.z, 0., dir.x);
-            let flank_weight = ((dist - 2.6) / 6.0).clamp(0., 0.55);
-            let move_dir = (dir + right * (m.flank * flank_weight))
-                .try_normalize()
-                .unwrap_or(dir);
-            let desired = if dist > 1.75 {
-                move_dir * m.speed
-            } else {
-                Vec3::ZERO
-            };
-            vel.linear.x += (desired.x - vel.linear.x) * (10. * STEP).min(1.);
-            vel.linear.z += (desired.z - vel.linear.z) * (10. * STEP).min(1.);
-            m.phase += vel.linear.xz().length() * 2.4 * STEP;
-
-            if m.has_arm && dist < 3.1 && delta.abs() < 0.72 {
-                m.state = MonsterState::Windup { timer: 0.46 };
-            }
-        }
+        MonsterState::Stalking => step_stalking(m, pose, vel, dir, dist, desired_yaw),
         MonsterState::Windup { ref mut timer } => {
             *timer -= STEP;
             let delta = shortest_angle(m.yaw, desired_yaw);
-            m.yaw += delta.clamp(-3.5 * STEP, 3.5 * STEP);
+            m.yaw += delta.clamp(-2.8 * STEP, 2.8 * STEP);
             pose.rotation = Quat::from_rotation_y(m.yaw);
             vel.linear.x *= 0.86;
             vel.linear.z *= 0.86;
             vel.angular = Vec3::ZERO;
             if *timer <= 0. {
-                let lunge = pose.rotation * Vec3::NEG_Z * 8.2;
+                let lunge = pose.rotation * Vec3::NEG_Z * 7.8;
                 vel.linear.x = lunge.x;
                 vel.linear.z = lunge.z;
                 m.state = MonsterState::Swiping {
-                    timer: 0.34,
+                    timer: SWIPE_TIME,
                     hit_player: false,
                 };
             }
@@ -468,12 +482,17 @@ fn step_monster_state(
             vel.linear.x *= 0.92;
             vel.linear.z *= 0.92;
             vel.angular = Vec3::ZERO;
-            if !*hit_player && *timer < 0.24 && *timer > 0.08 && dist < 2.25 {
+            if !*hit_player
+                && !session.is_invulnerable()
+                && *timer < 0.30
+                && *timer > 0.10
+                && dist < 2.45
+            {
                 let forward = pose.rotation * Vec3::NEG_Z;
                 if forward.dot(dir) > 0.35 {
                     *hit_player = true;
-                    session.player_knockback += dir * 9.5 + Vec3::Y * 1.4;
-                    session.kick_camera(dir, 0.16, 1.5);
+                    session.player_knockback += dir * 10.5 + Vec3::Y * 1.6;
+                    session.kick_camera(dir, 0.20, 2.0);
                 }
             }
             if *timer <= 0. {
@@ -484,17 +503,17 @@ fn step_monster_state(
             let delta = shortest_angle(m.yaw, desired_yaw);
             m.yaw += delta.clamp(-9. * STEP, 9. * STEP);
             pose.rotation = Quat::from_rotation_y(m.yaw);
-            vel.linear.x *= 0.72;
-            vel.linear.z *= 0.72;
+            vel.linear.x *= 0.68;
+            vel.linear.z *= 0.68;
             vel.angular = Vec3::ZERO;
-            if dist > 2.1 {
-                impulse.impulse += dir * (MONSTER_MASS * 2.5 * STEP);
+            if dist > 2.15 {
+                impulse.impulse += dir * (MONSTER_MASS * 3.0 * STEP);
             }
         }
         MonsterState::Launched { ref mut timer } => {
             *timer -= STEP;
-            let settled = vel.linear.length() < 2.8 && pose.translation.y < MONSTER_START_Y + 0.6;
-            if *timer <= 0. && (settled || *timer < -0.9) {
+            let settled = vel.linear.length() < 2.6 && pose.translation.y < MONSTER_START_Y + 0.65;
+            if *timer <= 0. && (settled || *timer < -1.1) {
                 *locked = LockedAxes::ROTATION_LOCKED_X | LockedAxes::ROTATION_LOCKED_Z;
                 m.yaw = desired_yaw;
                 pose.rotation = Quat::from_rotation_y(m.yaw);
@@ -534,7 +553,7 @@ pub fn ai_step(
         return;
     }
     let player_pos = player.into_inner().translation;
-    let limit = EDGE - 1.2;
+    let limit = EDGE - 1.3;
     let session = session.into_inner();
 
     for (entity, m, mut pose, mut vel, mut locked, mut impulse) in &mut monsters {
@@ -553,8 +572,8 @@ pub fn ai_step(
                 at: pose.translation,
                 normal: Vec3::Y,
                 color: MONSTER_PALETTES[m.palette].0,
-                count: 14,
-                speed: 7.5,
+                count: 16,
+                speed: 8.0,
             });
             commands.entity(entity).despawn();
             continue;
@@ -608,7 +627,7 @@ pub fn domino_collisions(
                 .with_y(0.)
                 .try_normalize()
                 .unwrap_or(Vec3::NEG_Z);
-            hits.push((b, dir * va.linear.length().min(18.), tb.translation));
+            hits.push((b, dir * va.linear.length().min(20.), tb.translation));
         } else if b_flying
             && !a_flying
             && ma.domino_cooldown <= 0.
@@ -618,7 +637,7 @@ pub fn domino_collisions(
                 .with_y(0.)
                 .try_normalize()
                 .unwrap_or(Vec3::NEG_Z);
-            hits.push((a, dir * vb.linear.length().min(18.), ta.translation));
+            hits.push((a, dir * vb.linear.length().min(20.), ta.translation));
         }
     }
 
@@ -634,21 +653,22 @@ pub fn domino_collisions(
             let dir = carry_vel.with_y(0.).try_normalize().unwrap_or(Vec3::NEG_Z);
             let speed = carry_vel.length();
             *locked = LockedAxes::empty();
-            m.state = MonsterState::Launched { timer: 0.85 };
+            m.state = MonsterState::Launched { timer: 1.05 };
             m.domino_cooldown = 0.45;
-            impulse.impulse += (dir * (speed * 0.95 + 6.5) + Vec3::Y * 4.6) * MONSTER_MASS;
+            impulse.impulse += (dir * (speed * 0.95 + 7.5) + Vec3::Y * 5.2) * MONSTER_MASS;
             let spin = Vec3::Y.cross(dir).try_normalize().unwrap_or(Vec3::X);
-            impulse.torque_impulse += spin * (MONSTER_MASS * 6.5);
+            impulse.torque_impulse += spin * (MONSTER_MASS * 7.2);
             commands.spawn(Burst {
-                at: at + Vec3::Y * 0.4,
+                at: at + Vec3::Y * 0.45,
                 normal: -dir,
                 color: ORANGE,
-                count: 8,
-                speed: 6.5,
+                count: 10,
+                speed: 7.2,
             });
-            audio::play_varied(&mut commands, &sounds.domino, 0.94, 0.85);
-            session.set_callout("DOMINO!", 0.55);
-            session.kick_camera(-dir, 0.08, 0.8);
+            audio::play_varied(&mut commands, &sounds.domino, 0.92, 0.92);
+            session.hit_counter.register(1);
+            session.set_callout("DOMINO!", 0.60);
+            session.kick_camera(-dir, 0.10, 1.0);
         }
     }
 }
@@ -670,53 +690,68 @@ pub fn animate_monsters(
             0.
         };
         if let Ok(mut leg) = parts.get_mut(m.left_leg) {
-            leg.rotation = Quat::from_rotation_x(0.45 * stride);
+            leg.rotation = Quat::from_rotation_x(0.42 * stride);
         }
         if let Ok(mut leg) = parts.get_mut(m.right_leg) {
-            leg.rotation = Quat::from_rotation_x(-0.45 * stride);
+            leg.rotation = Quat::from_rotation_x(-0.42 * stride);
         }
 
         if let Ok(mut arm) = parts.get_mut(m.chest_arm_root) {
             let targeted = session.targeted_monster == Some(entity) && m.can_be_ripped();
             let base_scale = if targeted {
-                1.08 + 0.06 * (t * 14.).sin()
+                1.10 + 0.07 * (t * 13.).sin()
             } else {
                 1.0
             };
             match m.state {
                 MonsterState::Windup { timer } => {
-                    let u = 1. - (timer / 0.46).clamp(0., 1.);
-                    arm.translation = CHEST_SOCKET_LOCAL + Vec3::new(0., 0.16 * u, 0.12 * u);
-                    arm.rotation = Quat::from_euler(EulerRot::YXZ, 0.45 * u, 0.55 * u, 0.);
-                    arm.scale = Vec3::splat(base_scale * (1. + 0.08 * u));
+                    let u = 1. - (timer / WINDUP_TIME).clamp(0., 1.);
+                    arm.translation = CHEST_SOCKET_LOCAL + Vec3::new(0., 0.24 * u, 0.16 * u);
+                    arm.rotation = Quat::from_euler(EulerRot::YXZ, 0.58 * u, 0.72 * u, 0.);
+                    arm.scale = Vec3::splat(base_scale * (1. + 0.14 * u));
                 }
                 MonsterState::Swiping { timer, .. } => {
-                    let u = 1. - (timer / 0.34).clamp(0., 1.);
+                    let u = 1. - (timer / SWIPE_TIME).clamp(0., 1.);
                     let sweep = (u * std::f32::consts::PI).sin();
                     arm.translation =
-                        CHEST_SOCKET_LOCAL + Vec3::new(0., -0.06 * sweep, -0.42 * sweep);
+                        CHEST_SOCKET_LOCAL + Vec3::new(0., -0.08 * sweep, -0.50 * sweep);
                     arm.rotation =
-                        Quat::from_euler(EulerRot::YXZ, -1.1 * (u - 0.5), -0.35 * sweep, 0.);
+                        Quat::from_euler(EulerRot::YXZ, -1.25 * (u - 0.5), -0.40 * sweep, 0.);
                     arm.scale = Vec3::splat(base_scale);
                 }
                 MonsterState::BeingRipped => {
                     let p = rip_progress
                         .filter(|(id, _)| *id == entity)
                         .map_or(0., |(_, prog)| prog);
+                    let (phase, u) = rip_phase(p);
+                    let stretch = match phase {
+                        RipPhase::Clamp => 0.12 * u,
+                        RipPhase::Tug => 0.12 + 0.65 * u,
+                        RipPhase::Snap => 0.77 + 0.25 * u,
+                    };
+                    let amp = if phase == RipPhase::Clamp {
+                        0.02
+                    } else {
+                        0.065 * stretch
+                    };
                     let jitter = Vec3::new(
-                        (t * 78.).sin() * 0.05 * p,
-                        (t * 92.).cos() * 0.05 * p,
-                        -0.48 * p,
+                        (t * 82.).sin() * amp,
+                        (t * 96.).cos() * amp,
+                        -0.62 * stretch,
                     );
                     arm.translation = CHEST_SOCKET_LOCAL + jitter;
-                    arm.rotation = Quat::from_rotation_x(-0.18 * p);
-                    arm.scale = Vec3::new(1. - 0.12 * p, 1. - 0.12 * p, 1. + 0.55 * p);
+                    arm.rotation = Quat::from_rotation_x(-0.22 * stretch);
+                    arm.scale = Vec3::new(
+                        1. - 0.16 * stretch,
+                        1. - 0.16 * stretch,
+                        1. + 0.72 * stretch,
+                    );
                 }
                 _ => {
-                    let idle = (t * 3.1 + m.phase).sin();
-                    arm.translation = CHEST_SOCKET_LOCAL + Vec3::new(0., 0.04 * idle, -0.04 * idle);
+                    let idle = (t * 2.6 + m.phase).sin();
+                    arm.translation = CHEST_SOCKET_LOCAL + Vec3::new(0., 0.05 * idle, -0.04 * idle);
                     arm.rotation =
-                        Quat::from_euler(EulerRot::YXZ, 0.12 * idle, 0.08 * idle.abs(), 0.);
+                        Quat::from_euler(EulerRot::YXZ, 0.14 * idle, 0.09 * idle.abs(), 0.);
                     arm.scale = Vec3::splat(base_scale);
                 }
             }
@@ -724,10 +759,10 @@ pub fn animate_monsters(
 
         if let Ok(mut core) = parts.get_mut(m.socket_core) {
             core.scale = if m.has_arm {
-                Vec3::new(0.14, 0.14, 0.08)
+                Vec3::new(0.16, 0.16, 0.09)
             } else {
-                let pulse = 1. + 0.25 * (t * 18.).sin();
-                Vec3::new(0.22 * pulse, 0.22 * pulse, 0.14)
+                let pulse = 1. + 0.28 * (t * 16.).sin();
+                Vec3::new(0.26 * pulse, 0.26 * pulse, 0.16)
             };
         }
     }

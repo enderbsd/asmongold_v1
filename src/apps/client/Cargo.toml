@@ -12,10 +12,11 @@ path = "main.rs"
 [dependencies]
 bevy = { version = "=0.20.1", default-features = false, features = [
     "std", "bevy_audio", "async_executor", "bevy_asset", "bevy_log", "bevy_winit", "x11",
-    "bevy_pbr", "bevy_core_pipeline", "bevy_render", "bevy_ui_render", "default_font",
+    "bevy_pbr", "bevy_core_pipeline", "bevy_render", "bevy_ui_render", "default_font", "bevy_state",
 ] }
 bevy_rapier3d = { version = "=0.37.0", default-features = false, features = ["dim3"] }
 bevy_math = "=0.20.1"
+menu = { path = "menu" }
 
 [lib]
 name = "combat"

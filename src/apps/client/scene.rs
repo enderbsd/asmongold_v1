@@ -1,4 +1,4 @@
-//! Flat desert arena with sandstone monoliths, shared procedural kit, interpolation, and particles.
+//! Flat desert arena with sandstone monoliths, shared procedural kit, interpolation, trails, and shockwaves.
 #[path = "fighter.rs"]
 pub mod fighter;
 
@@ -59,6 +59,29 @@ pub struct Debris {
     life: f32,
     max_life: f32,
     size: f32,
+}
+
+#[derive(Component)]
+pub struct TrailSegment {
+    pub life: f32,
+    pub max_life: f32,
+    pub base_scale: Vec3,
+}
+
+#[derive(Component)]
+pub struct ShockwaveRing {
+    pub at: Vec3,
+    pub max_radius: f32,
+    pub color: u32,
+}
+
+#[derive(Component)]
+pub struct ShockwaveShard {
+    center: Vec3,
+    dir: Vec3,
+    max_radius: f32,
+    life: f32,
+    max_life: f32,
 }
 
 #[derive(Component, Clone, Copy)]
@@ -126,7 +149,7 @@ impl Kit {
                 code,
                 materials.add(StandardMaterial {
                     base_color: color(code),
-                    perceptual_roughness: if bright { 0.35 } else { 0.82 },
+                    perceptual_roughness: if bright { 0.30 } else { 0.82 },
                     unlit: bright,
                     ..default()
                 }),
@@ -177,7 +200,6 @@ impl Kit {
 
     fn field(&self, commands: &mut Commands) {
         self.solid(commands, [0., -0.4, 0.], [210., 0.8, 210.], SAND);
-        // Perimeter stripe and physics boundary walls.
         for side in [-EDGE, EDGE] {
             for (px, pz, width, depth) in [(side, 0., 0.36, 2. * EDGE), (0., side, 2. * EDGE, 0.36)]
             {
@@ -190,11 +212,11 @@ impl Kit {
                 ));
             }
         }
-        // Solid sandstone monoliths inside the outer ring for dramatic physics ricochets.
+        // Solid sandstone monoliths for dramatic physics ricochets.
         for idx in 0_u16..8 {
             let angle = f32::from(idx) * std::f32::consts::TAU / 8. + 0.35;
             let radius = EDGE - 11.5;
-            let height = 4.6 + 1.8 * (angle * 3.1).sin();
+            let height = 4.8 + 1.8 * (angle * 3.1).sin();
             let px = radius * angle.cos();
             let pz = radius * angle.sin();
             let paint = [TERRACOTTA, 0xc5_6c_48][usize::from(idx % 2)];
@@ -222,7 +244,6 @@ impl Kit {
                 ChildOf(id),
             ));
         }
-        // Distant desert rock silhouettes beyond the arena edge.
         for idx in 0_u16..64 {
             let angle = f32::from(idx) * 2.4;
             let radius = 58. / angle.sin().abs().max(angle.cos().abs());
@@ -247,7 +268,7 @@ pub fn build(
     crate::monster::spawn_all(&mut c, &kit);
     c.spawn((
         DirectionalLight {
-            illuminance: 13_500.,
+            illuminance: 13_800.,
             shadow_maps_enabled: true,
             color: color(0xff_ec_d5),
             ..default()
@@ -267,8 +288,8 @@ pub fn build(
         DistanceFog {
             color: color(0xff_dd_bd),
             falloff: FogFalloff::Linear {
-                start: 14.,
-                end: 92.,
+                start: 16.,
+                end: 94.,
             },
             ..default()
         },
@@ -323,11 +344,11 @@ pub fn particles(
             let spread = 0.25 + 0.72 * ((fi + 0.5) / f32::from(burst.count.max(1)));
             let dir = (n * (1. - spread * 0.45)
                 + (u * azimuth.cos() + v * azimuth.sin()) * spread
-                + Vec3::Y * 0.28)
+                + Vec3::Y * 0.30)
                 .normalize();
             let speed = burst.speed * (0.55 + 0.65 * (fi * 3.17).sin().abs());
-            let max_life = 0.32 + 0.22 * (fi * 1.91).cos().abs();
-            let size = 0.08 + 0.05 * (fi * 2.7).sin().abs();
+            let max_life = 0.38 + 0.26 * (fi * 1.91).cos().abs();
+            let size = 0.09 + 0.06 * (fi * 2.7).sin().abs();
             let paint = if i % 3 == 0 { YELLOW } else { burst.color };
             commands.spawn((
                 kit.part(
@@ -362,5 +383,69 @@ pub fn particles(
         if debris.life <= 0. {
             commands.entity(id).despawn();
         }
+    }
+}
+
+pub fn update_vfx(
+    time: Res<Time<Real>>,
+    kit: Res<Kit>,
+    mut commands: Commands,
+    rings: Query<(Entity, &ShockwaveRing)>,
+    mut trails: Query<(Entity, &mut Transform, &mut TrailSegment), Without<ShockwaveShard>>,
+    mut shards: Query<(Entity, &mut Transform, &mut ShockwaveShard), Without<TrailSegment>>,
+) {
+    let kit = kit.into_inner();
+    for (id, ring) in &rings {
+        commands.entity(id).despawn();
+        let segments: u8 = 18;
+        for idx in 0..segments {
+            let angle = f32::from(idx) * std::f32::consts::TAU / f32::from(segments);
+            let dir = Vec3::new(angle.cos(), 0., angle.sin());
+            let paint = if idx % 2 == 0 { ring.color } else { YELLOW };
+            commands.spawn((
+                kit.part(
+                    &kit.cube,
+                    paint,
+                    Transform::from_translation(ring.at.with_y(0.14))
+                        .with_rotation(Quat::from_rotation_y(-angle)),
+                ),
+                ShockwaveShard {
+                    center: ring.at.with_y(0.14),
+                    dir,
+                    max_radius: ring.max_radius,
+                    life: 0.38,
+                    max_life: 0.38,
+                },
+            ));
+        }
+    }
+
+    let dt = time.into_inner().delta_secs().min(0.05);
+    for (id, mut pose, mut trail) in &mut trails {
+        trail.life -= dt;
+        if trail.life <= 0. {
+            commands.entity(id).despawn();
+            continue;
+        }
+        let frac = (trail.life / trail.max_life).clamp(0., 1.);
+        pose.scale = Vec3::new(
+            trail.base_scale.x * frac,
+            trail.base_scale.y * (0.4 + 0.6 * frac),
+            trail.base_scale.z * frac,
+        );
+    }
+
+    for (id, mut pose, mut shard) in &mut shards {
+        shard.life -= dt;
+        if shard.life <= 0. {
+            commands.entity(id).despawn();
+            continue;
+        }
+        let u = 1. - (shard.life / shard.max_life).clamp(0., 1.);
+        let ease = 1. - (1. - u).powi(2);
+        let radius = 0.6 + (shard.max_radius - 0.6) * ease;
+        let fade = 1. - u;
+        pose.translation = shard.center + shard.dir * radius;
+        pose.scale = Vec3::new(0.24 * fade, 0.32 * fade, 0.42 + radius * 0.34);
     }
 }

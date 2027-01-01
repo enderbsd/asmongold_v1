@@ -1,24 +1,29 @@
-//! Pure deterministic combat math: swing combos, PD arm tracking, impact impulses, and movement.
+//! Pure deterministic GoW-paced combat math: theatrical combos, rip phases, PD tracking, shockwaves.
 pub use bevy_math::{EulerRot, Quat, Vec2, Vec3};
 
-pub const MONSTER_COUNT: u16 = 24;
-pub const MONSTER_MASS: f32 = 62.;
+pub const MONSTER_COUNT: u16 = 18;
+pub const MONSTER_MASS: f32 = 74.;
 pub const EDGE: f32 = 40.;
 pub const HZ: f32 = 60.;
 pub const STEP: f32 = 1. / HZ;
-pub const RIP_REACH: f32 = 3.6;
-pub const RIP_DURATION: f32 = 0.26;
-pub const HIT_MIN_SPEED: f32 = 5.0;
-pub const DOMINO_MIN_SPEED: f32 = 4.6;
-pub const DASH_COOLDOWN: f32 = 0.55;
-pub const DASH_DURATION: f32 = 0.14;
-pub const DASH_SPEED: f32 = 18.5;
+pub const RIP_REACH: f32 = 4.0;
+pub const RIP_DURATION: f32 = 0.64;
+pub const SLAM_RADIUS: f32 = 5.6;
+pub const RIP_BLAST_RADIUS: f32 = 5.2;
+pub const HIT_MIN_SPEED: f32 = 4.6;
+pub const DOMINO_MIN_SPEED: f32 = 4.2;
+pub const DASH_COOLDOWN: f32 = 0.50;
+pub const DASH_DURATION: f32 = 0.16;
+pub const DASH_SPEED: f32 = 19.5;
+pub const DASH_INVULN: f32 = 0.24;
 
-const K_POS: f32 = 30.;
-const MAX_LIN_SPEED: f32 = 36.;
-const K_ROT: f32 = 24.;
+const K_POS: f32 = 28.;
+const MAX_LIN_SPEED: f32 = 38.;
+const K_ROT: f32 = 22.;
 const MAX_ANG_SPEED: f32 = 28.;
-const COMBO_RESET: f32 = 0.50;
+const COMBO_RESET: f32 = 0.72;
+const HIT_DECAY: f32 = 4.0;
+const SLAM_TRIGGER_T: f32 = 0.60;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SwingKind {
@@ -32,20 +37,52 @@ impl SwingKind {
     #[must_use]
     pub const fn duration(self) -> f32 {
         match self {
-            Self::Forehand => 0.34,
-            Self::Backhand => 0.32,
-            Self::Overhead => 0.42,
-            Self::Shove => 0.24,
+            Self::Forehand => 0.56,
+            Self::Backhand => 0.52,
+            Self::Overhead => 0.72,
+            Self::Shove => 0.34,
         }
     }
 
     #[must_use]
     pub const fn active_window(self) -> (f32, f32) {
         match self {
-            Self::Forehand | Self::Backhand => (0.20, 0.72),
-            Self::Overhead => (0.26, 0.76),
-            Self::Shove => (0.18, 0.58),
+            Self::Forehand => (0.26, 0.68),
+            Self::Backhand => (0.22, 0.66),
+            Self::Overhead => (0.34, 0.72),
+            Self::Shove => (0.20, 0.58),
         }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RipPhase {
+    Clamp,
+    Tug,
+    Snap,
+}
+
+/// Split normalized rip progress `[0, 1]` into theatrical phase and local phase progress.
+#[must_use]
+pub fn rip_phase(progress: f32) -> (RipPhase, f32) {
+    let p = progress.clamp(0., 1.);
+    if p < 0.25 {
+        (RipPhase::Clamp, p / 0.25)
+    } else if p < 0.82 {
+        (RipPhase::Tug, (p - 0.25) / 0.57)
+    } else {
+        (RipPhase::Snap, (p - 0.82) / 0.18)
+    }
+}
+
+/// Subtle God of War time-dilation ramp during peak rip tension (`0.65x` right before snap).
+#[must_use]
+pub fn rip_time_scale(progress: f32) -> f32 {
+    let (phase, u) = rip_phase(progress);
+    match phase {
+        RipPhase::Clamp => 1.0,
+        RipPhase::Tug => 1.0 - 0.35 * smoothstep(0.15, 0.95, u),
+        RipPhase::Snap => 0.65 + 0.35 * smoothstep(0., 0.6, u),
     }
 }
 
@@ -69,8 +106,8 @@ impl SwingPose {
     #[must_use]
     pub fn guard() -> Self {
         Self {
-            grip_offset: Vec3::new(0.42, -0.14, -0.58),
-            grip_rotation: Quat::from_euler(EulerRot::YXZ, -0.22, -0.58, -0.26),
+            grip_offset: Vec3::new(0.46, -0.14, -0.58),
+            grip_rotation: Quat::from_euler(EulerRot::YXZ, -0.24, -0.56, -0.28),
             torso_yaw: 0.,
             torso_pitch: 0.,
             lunge: 0.,
@@ -99,72 +136,72 @@ fn keyframes(kind: SwingKind) -> (SwingPose, SwingPose) {
     match kind {
         SwingKind::Forehand => (
             SwingPose {
-                grip_offset: Vec3::new(0.84, 0.04, -0.32),
-                grip_rotation: Quat::from_euler(EulerRot::YXZ, -1.35, -0.28, -1.25),
-                torso_yaw: -0.52,
-                torso_pitch: 0.08,
+                grip_offset: Vec3::new(1.06, 0.08, -0.26),
+                grip_rotation: Quat::from_euler(EulerRot::YXZ, -1.65, -0.24, -1.38),
+                torso_yaw: -0.78,
+                torso_pitch: 0.12,
                 lunge: 0.,
                 active: false,
             },
             SwingPose {
-                grip_offset: Vec3::new(-0.74, -0.06, -0.92),
-                grip_rotation: Quat::from_euler(EulerRot::YXZ, 1.48, -0.42, 1.22),
-                torso_yaw: 0.62,
-                torso_pitch: -0.14,
+                grip_offset: Vec3::new(-0.98, -0.10, -1.04),
+                grip_rotation: Quat::from_euler(EulerRot::YXZ, 1.72, -0.42, 1.32),
+                torso_yaw: 0.84,
+                torso_pitch: -0.18,
                 lunge: 1.,
                 active: true,
             },
         ),
         SwingKind::Backhand => (
             SwingPose {
-                grip_offset: Vec3::new(-0.76, 0.06, -0.38),
-                grip_rotation: Quat::from_euler(EulerRot::YXZ, 1.38, -0.24, 1.28),
-                torso_yaw: 0.56,
-                torso_pitch: 0.06,
+                grip_offset: Vec3::new(-0.98, 0.10, -0.32),
+                grip_rotation: Quat::from_euler(EulerRot::YXZ, 1.66, -0.20, 1.38),
+                torso_yaw: 0.78,
+                torso_pitch: 0.10,
                 lunge: 0.,
                 active: false,
             },
             SwingPose {
-                grip_offset: Vec3::new(0.84, -0.04, -0.88),
-                grip_rotation: Quat::from_euler(EulerRot::YXZ, -1.46, -0.36, -1.24),
-                torso_yaw: -0.58,
-                torso_pitch: -0.12,
+                grip_offset: Vec3::new(1.06, -0.06, -1.00),
+                grip_rotation: Quat::from_euler(EulerRot::YXZ, -1.70, -0.38, -1.32),
+                torso_yaw: -0.82,
+                torso_pitch: -0.16,
                 lunge: 1.,
                 active: true,
             },
         ),
         SwingKind::Overhead => (
             SwingPose {
-                grip_offset: Vec3::new(0.14, 0.68, -0.24),
-                grip_rotation: Quat::from_euler(EulerRot::YXZ, 0.0, 0.92, -0.12),
-                torso_yaw: -0.16,
-                torso_pitch: 0.24,
+                grip_offset: Vec3::new(0.12, 0.88, -0.16),
+                grip_rotation: Quat::from_euler(EulerRot::YXZ, 0.0, 1.15, -0.10),
+                torso_yaw: -0.18,
+                torso_pitch: 0.34,
                 lunge: 0.,
                 active: false,
             },
             SwingPose {
-                grip_offset: Vec3::new(0.06, -0.46, -0.98),
-                grip_rotation: Quat::from_euler(EulerRot::YXZ, 0.08, -2.08, 0.14),
-                torso_yaw: 0.22,
-                torso_pitch: -0.34,
+                grip_offset: Vec3::new(0.06, -0.62, -1.10),
+                grip_rotation: Quat::from_euler(EulerRot::YXZ, 0.08, -2.30, 0.12),
+                torso_yaw: 0.24,
+                torso_pitch: -0.44,
                 lunge: 1.,
                 active: true,
             },
         ),
         SwingKind::Shove => (
             SwingPose {
-                grip_offset: Vec3::new(0.28, -0.06, -0.24),
+                grip_offset: Vec3::new(0.30, -0.06, -0.22),
                 grip_rotation: Quat::IDENTITY,
-                torso_yaw: -0.22,
-                torso_pitch: 0.05,
+                torso_yaw: -0.28,
+                torso_pitch: 0.08,
                 lunge: 0.,
                 active: false,
             },
             SwingPose {
-                grip_offset: Vec3::new(0.14, 0.04, -0.88),
+                grip_offset: Vec3::new(0.14, 0.04, -0.94),
                 grip_rotation: Quat::IDENTITY,
-                torso_yaw: 0.24,
-                torso_pitch: -0.18,
+                torso_yaw: 0.32,
+                torso_pitch: -0.22,
                 lunge: 1.,
                 active: true,
             },
@@ -172,7 +209,7 @@ fn keyframes(kind: SwingKind) -> (SwingPose, SwingPose) {
     }
 }
 
-/// Evaluate a non-linear anticipation → strike → follow-through pose for normalized `t` in `[0, 1]`.
+/// Evaluate theatrical anticipation → explosive cleave → weighty follow-through for `t` in `[0, 1]`.
 #[must_use]
 pub fn swing_pose(kind: SwingKind, t: f32) -> SwingPose {
     let t = t.clamp(0., 1.);
@@ -185,7 +222,7 @@ pub fn swing_pose(kind: SwingKind, t: f32) -> SwingPose {
         blend_pose(guard, coil, u, false)
     } else if t < a1 {
         let u = smoothstep(a0, a1, t);
-        let snap = u.powf(0.72);
+        let snap = u.powf(0.66);
         blend_pose(coil, finish, snap, active)
     } else {
         let u = smoothstep(a1, 1., t);
@@ -196,6 +233,7 @@ pub fn swing_pose(kind: SwingKind, t: f32) -> SwingPose {
 #[derive(Clone, Copy, Debug)]
 pub struct SwingTick {
     pub started: Option<SwingKind>,
+    pub slam_impact: bool,
     pub pose: SwingPose,
 }
 
@@ -206,6 +244,7 @@ pub struct ComboState {
     next_beat: u8,
     combo_window: f32,
     buffered: bool,
+    slam_fired: bool,
 }
 
 impl ComboState {
@@ -219,6 +258,7 @@ impl ComboState {
         self.active = None;
         self.elapsed = 0.;
         self.buffered = false;
+        self.slam_fired = false;
     }
 
     fn next_arm_swing(&mut self) -> SwingKind {
@@ -233,15 +273,24 @@ impl ComboState {
 
     pub fn step(&mut self, dt: f32, has_arm: bool, pressed: bool, held: bool) -> SwingTick {
         let mut started = None;
+        let mut slam_impact = false;
         if let Some(kind) = self.active {
             self.elapsed += dt;
             let duration = kind.duration();
-            if pressed && self.elapsed >= duration * 0.45 {
+            if pressed && self.elapsed >= duration * 0.42 {
                 self.buffered = true;
+            }
+            if kind == SwingKind::Overhead
+                && !self.slam_fired
+                && self.elapsed >= duration * SLAM_TRIGGER_T
+            {
+                self.slam_fired = true;
+                slam_impact = true;
             }
             if self.elapsed >= duration {
                 self.active = None;
                 self.elapsed = 0.;
+                self.slam_fired = false;
                 self.combo_window = COMBO_RESET;
                 if has_arm && (self.buffered || held) {
                     self.buffered = false;
@@ -266,13 +315,59 @@ impl ComboState {
                 self.active = Some(next);
                 self.elapsed = 0.;
                 self.buffered = false;
+                self.slam_fired = false;
                 started = Some(next);
             }
         }
         let pose = self
             .active
             .map_or_else(SwingPose::guard, |kind| swing_pose(kind, self.progress()));
-        SwingTick { started, pose }
+        SwingTick {
+            started,
+            slam_impact,
+            pose,
+        }
+    }
+}
+
+/// Decaying GoW-style hit counter and combat rank.
+#[derive(Default, Clone, Debug)]
+pub struct HitCounter {
+    pub hits: u16,
+    pub decay: f32,
+}
+
+impl HitCounter {
+    pub fn register(&mut self, count: u16) -> u16 {
+        if count > 0 {
+            self.hits = self.hits.saturating_add(count);
+            self.decay = HIT_DECAY;
+        }
+        self.hits
+    }
+
+    pub fn step(&mut self, dt: f32) {
+        if self.decay > 0. {
+            self.decay = (self.decay - dt).max(0.);
+            if self.decay <= 0. {
+                self.hits = 0;
+            }
+        }
+    }
+
+    #[must_use]
+    pub const fn rank(&self) -> &'static str {
+        if self.hits >= 20 {
+            "GODLIKE!"
+        } else if self.hits >= 12 {
+            "CARNAGE!"
+        } else if self.hits >= 6 {
+            "BRUTAL!"
+        } else if self.hits >= 3 {
+            "SAVAGE!"
+        } else {
+            ""
+        }
     }
 }
 
@@ -310,7 +405,7 @@ pub struct ImpactImpulse {
     pub strength: f32,
 }
 
-/// Compute physics knockback impulse and combat feedback from a forearm or thrown-arm impact.
+/// Compute heavy physics knockback impulse and combat feedback from a forearm or thrown-arm impact.
 #[must_use]
 pub fn impact_impulse(tip_vel: Vec3, fallback_dir: Vec3, is_thrown: bool) -> Option<ImpactImpulse> {
     let speed = tip_vel.length();
@@ -322,33 +417,55 @@ pub fn impact_impulse(tip_vel: Vec3, fallback_dir: Vec3, is_thrown: bool) -> Opt
         .try_normalize()
         .or_else(|| fallback_dir.with_y(0.).try_normalize())
         .unwrap_or(Vec3::NEG_Z);
-    let intensity = ((speed - HIT_MIN_SPEED) / 16.).clamp(0.25, 1.8);
-    let mult = if is_thrown { 1.25 } else { 1.0 };
-    let horiz = (11.5 + 14.0 * intensity) * mult;
-    let lift = (4.8 + 4.4 * intensity) * mult;
+    let intensity = ((speed - HIT_MIN_SPEED) / 15.).clamp(0.30, 1.8);
+    let mult = if is_thrown { 1.28 } else { 1.0 };
+    let horiz = (12.5 + 15.0 * intensity) * mult;
+    let lift = (5.8 + 4.8 * intensity) * mult;
     let impulse = (dir * horiz + Vec3::Y * lift) * MONSTER_MASS;
     let spin_axis = Vec3::Y.cross(dir).try_normalize().unwrap_or(Vec3::X);
-    let torque = (spin_axis * (6.5 + 5.5 * intensity) + Vec3::Y * (2.4 * intensity)) * MONSTER_MASS;
-    let hitstop = (0.036 + 0.022 * intensity.min(1.)).clamp(0.036, 0.062);
-    let shake = (0.09 + 0.14 * intensity.min(1.2)).clamp(0.09, 0.28);
+    let torque = (spin_axis * (7.5 + 6.0 * intensity) + Vec3::Y * (3.0 * intensity)) * MONSTER_MASS;
+    let hitstop = (0.050 + 0.028 * intensity.min(1.2)).clamp(0.050, 0.084);
+    let shake = (0.12 + 0.16 * intensity.min(1.3)).clamp(0.12, 0.34);
     Some(ImpactImpulse {
         impulse,
         torque,
         hitstop,
         shake,
-        strength: intensity.clamp(0.25, 1.5),
+        strength: intensity.clamp(0.30, 1.6),
     })
 }
 
-/// Sunflower ring layout for large monsters with safe spacing around the center spawn.
+/// Distance-attenuated radial shockwave launch impulse for Overhead Slams and Rip Snaps.
+#[must_use]
+pub fn radial_blast_impulse(
+    origin: Vec3,
+    target: Vec3,
+    radius: f32,
+    force: f32,
+    lift: f32,
+) -> Option<(Vec3, Vec3)> {
+    let offset = (target - origin).with_y(0.);
+    let dist = offset.length();
+    if dist > radius {
+        return None;
+    }
+    let dir = offset.try_normalize().unwrap_or(Vec3::NEG_Z);
+    let falloff = 1. - 0.55 * (dist / radius.max(0.01));
+    let impulse = (dir * (force * falloff) + Vec3::Y * (lift * falloff)) * MONSTER_MASS;
+    let spin_axis = Vec3::Y.cross(dir).try_normalize().unwrap_or(Vec3::X);
+    let torque = (spin_axis * (8.5 * falloff) + Vec3::Y * (3.2 * falloff)) * MONSTER_MASS;
+    Some((impulse, torque))
+}
+
+/// Spaced alien arena ring layout for towering brutes.
 #[must_use]
 pub fn spawn_positions(count: u16) -> Vec<Vec2> {
-    let limit = Vec2::splat(EDGE - 4.5);
+    let limit = Vec2::splat(EDGE - 5.0);
     (0..count)
         .map(|index| {
             let i = f32::from(index);
             let angle = i * 2.399_963_1;
-            let radius = (64. + 26. * i).sqrt();
+            let radius = (74. + 36. * i).sqrt();
             (Vec2::new(angle.sin(), -angle.cos()) * radius).clamp(-limit, limit)
         })
         .collect()
@@ -358,7 +475,7 @@ pub fn spawn_positions(count: u16) -> Vec<Vec2> {
 #[must_use]
 pub fn vertical_speed(speed: f32, grounded: bool, jump: bool, dt: f32) -> f32 {
     if grounded && jump {
-        6.8
+        7.0
     } else if grounded && speed <= 0. {
         -1.
     } else {

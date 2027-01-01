@@ -4,8 +4,10 @@ load("//bazel:platform.bzl", "platform_binary")
 rust_binary(
     name = "swarm",
     compile_data = ["Cargo.toml"],
+    # Cargo.toml's version: what the title screen and About show (CARGO_PKG_VERSION).
+    version = "0.1.0",
     srcs = glob(["*.rs"], exclude = ["combat.rs"]),
-    deps = [":combat", "@crates//:bevy", "@crates//:bevy_rapier3d"],
+    deps = [":combat", "//src/apps/client/menu", "@crates//:bevy", "@crates//:bevy_rapier3d"],
 )
 
 platform_binary(

@@ -1,18 +1,20 @@
 use combat::{
-    ComboState, DashState, EDGE, HIT_MIN_SPEED, MONSTER_COUNT, Quat, STEP, SwingKind, Vec3,
-    impact_impulse, pd_track_velocity, spawn_positions, swing_pose, vertical_speed,
+    ComboState, DashState, EDGE, HIT_MIN_SPEED, HitCounter, MONSTER_COUNT, Quat, RipPhase,
+    SLAM_RADIUS, STEP, SwingKind, Vec3, impact_impulse, pd_track_velocity, radial_blast_impulse,
+    rip_phase, rip_time_scale, spawn_positions, swing_pose, vertical_speed,
 };
 
 #[test]
-fn spawns_spaced_large_monsters_inside_arena() {
+fn spawns_spaced_towering_monsters_inside_arena() {
     let spots = spawn_positions(MONSTER_COUNT);
     assert_eq!(spots.len(), usize::from(MONSTER_COUNT));
+    assert_eq!(MONSTER_COUNT, 18);
     for (i, pos) in spots.iter().enumerate() {
-        assert!(pos.length() >= 7.5, "too close to player start: {pos}");
-        assert!(pos.abs().max_element() < EDGE - 3.0, "outside arena: {pos}");
+        assert!(pos.length() >= 8.0, "too close to player start: {pos}");
+        assert!(pos.abs().max_element() < EDGE - 3.5, "outside arena: {pos}");
         for other in &spots[..i] {
             assert!(
-                pos.distance(*other) >= 3.0,
+                pos.distance(*other) >= 3.5,
                 "monsters overlap: {pos} vs {other}"
             );
         }
@@ -20,15 +22,16 @@ fn spawns_spaced_large_monsters_inside_arena() {
 }
 
 #[test]
-fn three_beat_combo_cycles_and_buffers_inputs() {
+fn three_beat_combo_cycles_buffers_and_triggers_overhead_slam() {
     let mut combo = ComboState::default();
     let first = combo.step(STEP, true, true, false);
     assert_eq!(first.started, Some(SwingKind::Forehand));
+    assert!(!first.slam_impact);
 
-    // Buffer a second press late in the first swing.
+    // Buffer a press late in Beat 1 (Forehand is 0.56s ≈ 34 ticks).
     let mut started_second = None;
-    for tick in 0..40_u16 {
-        let press = tick == 14;
+    for tick in 0..50_u16 {
+        let press = tick == 20;
         let res = combo.step(STEP, true, press, false);
         if let Some(kind) = res.started {
             started_second = Some(kind);
@@ -37,16 +40,21 @@ fn three_beat_combo_cycles_and_buffers_inputs() {
     }
     assert_eq!(started_second, Some(SwingKind::Backhand));
 
-    // Hold LMB to automatically chain into Overhead.
+    // Hold LMB into Beat 3 (Overhead) and confirm slam_impact fires exactly once.
     let mut started_third = None;
-    for _ in 0..40_u16 {
+    let mut slam_count = 0_u8;
+    for _ in 0..100_u16 {
         let res = combo.step(STEP, true, false, true);
-        if let Some(kind) = res.started {
-            started_third = Some(kind);
+        if res.started == Some(SwingKind::Overhead) {
+            started_third = res.started;
+        }
+        if res.slam_impact {
+            slam_count += 1;
             break;
         }
     }
     assert_eq!(started_third, Some(SwingKind::Overhead));
+    assert_eq!(slam_count, 1);
 }
 
 #[test]
@@ -73,6 +81,37 @@ fn empty_handed_triggers_shove_and_active_windows_are_bounded() {
 }
 
 #[test]
+fn rip_phases_and_slow_motion_curve_progress_cleanly() {
+    assert_eq!(rip_phase(0.05).0, RipPhase::Clamp);
+    assert_eq!(rip_phase(0.55).0, RipPhase::Tug);
+    assert_eq!(rip_phase(0.92).0, RipPhase::Snap);
+
+    assert!((rip_time_scale(0.1) - 1.0).abs() < 1e-4);
+    assert!(rip_time_scale(0.75) < 0.72);
+    assert!((rip_time_scale(1.0) - 1.0).abs() < 1e-4);
+}
+
+#[test]
+fn hit_counter_escalates_ranks_and_decays_cleanly() {
+    let mut counter = HitCounter::default();
+    assert_eq!(counter.rank(), "");
+    counter.register(3);
+    assert_eq!(counter.rank(), "SAVAGE!");
+    counter.register(4);
+    assert_eq!(counter.rank(), "BRUTAL!");
+    counter.register(6);
+    assert_eq!(counter.rank(), "CARNAGE!");
+    counter.register(8);
+    assert_eq!(counter.rank(), "GODLIKE!");
+
+    for _ in 0..260_u16 {
+        counter.step(STEP);
+    }
+    assert_eq!(counter.hits, 0);
+    assert_eq!(counter.rank(), "");
+}
+
+#[test]
 fn pd_controller_converges_and_handles_edge_rotations() {
     let (lin, ang) = pd_track_velocity(
         Vec3::ZERO,
@@ -81,7 +120,7 @@ fn pd_controller_converges_and_handles_edge_rotations() {
         Quat::from_rotation_y(std::f32::consts::PI),
         Vec3::ZERO,
     );
-    assert!(lin.x > 0. && lin.length() <= 36.01);
+    assert!(lin.x > 0. && lin.length() <= 38.01);
     assert!(ang.is_finite() && ang.length() <= 28.01);
 
     let (lin0, ang0) = pd_track_velocity(
@@ -96,7 +135,7 @@ fn pd_controller_converges_and_handles_edge_rotations() {
 }
 
 #[test]
-fn impact_impulse_ignores_light_grazes_and_scales_with_speed() {
+fn impact_and_radial_blast_impulses_scale_and_bound_cleanly() {
     assert!(
         impact_impulse(
             Vec3::new(0., 0., -(HIT_MIN_SPEED - 0.5)),
@@ -114,6 +153,15 @@ fn impact_impulse_ignores_light_grazes_and_scales_with_speed() {
     assert!(thrown.impulse.length() > heavy.impulse.length());
     assert!(heavy.impulse.y > 0.);
     assert!(heavy.hitstop >= medium.hitstop);
+
+    let close =
+        radial_blast_impulse(Vec3::ZERO, Vec3::new(1.5, 0., 0.), SLAM_RADIUS, 16., 10.).unwrap();
+    let edge =
+        radial_blast_impulse(Vec3::ZERO, Vec3::new(5.0, 0., 0.), SLAM_RADIUS, 16., 10.).unwrap();
+    let far = radial_blast_impulse(Vec3::ZERO, Vec3::new(7.0, 0., 0.), SLAM_RADIUS, 16., 10.);
+    assert!(close.0.length() > edge.0.length());
+    assert!(close.0.y > 0. && close.1.length() > 0.);
+    assert!(far.is_none());
 }
 
 #[test]

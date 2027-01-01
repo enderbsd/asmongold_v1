@@ -110,6 +110,13 @@ crate.annotation(
     rustc_flags = ["-lasound"],
 )
 
+# Likewise udev, for the game pads (gilrs).
+crate.annotation(
+    crate = "libudev-sys",
+    gen_build_script = "off",
+    rustc_flags = ["-ludev"],
+)
+
 use_repo(crate, "crates")
 
 http_archive = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive")

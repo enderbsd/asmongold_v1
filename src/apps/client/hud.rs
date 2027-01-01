@@ -1,7 +1,6 @@
-//! Reactive combat HUD: center rip/swing reticle, remaining aliens counter, callouts, and guide.
+//! Reactive combat HUD: center rip/swing reticle, remaining aliens counter, and combo rank.
 use super::{Session, scene::color};
 use bevy::prelude::*;
-use combat::MONSTER_COUNT;
 
 #[derive(Component, Clone, Copy)]
 pub enum Field {
@@ -10,6 +9,8 @@ pub enum Field {
     Feedback,
     Keys,
     ReticlePrompt,
+    ComboCount,
+    ComboRank,
 }
 
 #[derive(Component)]
@@ -22,14 +23,9 @@ impl Field {
             Self::Guide if session.remaining == 0 => {
                 "ARENA CLEAR    /    Enter to reset".into()
             }
-            Self::Guide if !session.active && session.remaining < usize::from(MONSTER_COUNT) => {
-                "PAUSED    /    Click to resume".into()
-            }
-            Self::Guide if !session.active => {
-                "CLICK TO START    /    Rip center chest-arms to kill".into()
-            }
+            Self::Guide if !session.active => "PAUSED    /    Click to resume".into(),
             Self::Keys if !session.active => {
-                "LMB Rip or Swing   RMB Rip / Throw / Pickup   Shift Dash   Space Jump   V View   Q Shoulder   Enter Reset"
+                "LMB Rip or 3-Hit Slam   RMB Rip / Throw / Pickup   Shift Evade-Cancel   Space Jump   V View   Q Shoulder   Enter Reset"
                     .into()
             }
             Self::Feedback if session.active && session.callout_timer > 0. => {
@@ -46,6 +42,12 @@ impl Field {
             Self::ReticlePrompt if session.active && session.targeted_loose_arm.is_some() => {
                 "[RMB] PICK UP ARM".into()
             }
+            Self::ComboCount if session.active && session.hit_counter.hits >= 2 => {
+                format!("{} HITS", session.hit_counter.hits)
+            }
+            Self::ComboRank if session.active && !session.hit_counter.rank().is_empty() => {
+                session.hit_counter.rank().into()
+            }
             _ => String::new(),
         }
     }
@@ -56,10 +58,26 @@ fn center(bottom: Val) -> Node {
         position_type: PositionType::Absolute,
         bottom,
         left: percent(50),
-        margin: UiRect::left(px(-420)),
+        margin: UiRect::left(px(-440)),
         padding: UiRect::axes(px(20), px(12)),
         ..default()
     }
+}
+
+fn spawn_label(commands: &mut Commands, field: Field, size: f32, node: Node, bg: Color, fg: Color) {
+    commands.spawn((
+        field,
+        Text::default(),
+        TextFont {
+            font_size: FontSize::Px(size),
+            ..default()
+        },
+        TextColor(fg),
+        TextLayout::justify(Justify::Center),
+        BackgroundColor(bg),
+        BorderColor::all(color(0xff_64_31)),
+        node,
+    ));
 }
 
 fn spawn_reticle(commands: &mut Commands) {
@@ -84,24 +102,9 @@ fn spawn_reticle(commands: &mut Commands) {
 
 pub fn setup(mut commands: Commands) {
     let panel = Color::srgba(0.03, 0.065, 0.10, 0.90);
-    let orange = color(0xff_64_31);
     let abs = PositionType::Absolute;
-    let mut label = |field, size, node, bg, fg| {
-        commands.spawn((
-            field,
-            Text::default(),
-            TextFont {
-                font_size: FontSize::Px(size),
-                ..default()
-            },
-            TextColor(fg),
-            TextLayout::justify(Justify::Center),
-            BackgroundColor(bg),
-            BorderColor::all(orange),
-            node,
-        ));
-    };
-    label(
+    spawn_label(
+        &mut commands,
         Field::Progress,
         18.,
         Node {
@@ -115,43 +118,47 @@ pub fn setup(mut commands: Commands) {
         panel,
         Color::WHITE,
     );
-    label(
+    spawn_label(
+        &mut commands,
         Field::Guide,
         20.,
         Node {
-            width: px(840),
+            width: px(880),
             border: UiRect::top(px(3)),
             ..center(px(64))
         },
         panel,
         Color::WHITE,
     );
-    label(
+    spawn_label(
+        &mut commands,
         Field::Keys,
         12.,
         Node {
-            width: px(840),
+            width: px(880),
             ..center(px(22))
         },
         panel,
         color(0xc3_df_e6),
     );
-    label(
+    spawn_label(
+        &mut commands,
         Field::Feedback,
-        23.,
+        24.,
         Node {
             position_type: abs,
-            width: px(220),
+            width: px(240),
             left: percent(50),
             padding: UiRect::axes(px(10), px(6)),
-            top: percent(16),
-            margin: UiRect::left(px(-110)),
+            top: percent(15),
+            margin: UiRect::left(px(-120)),
             ..default()
         },
         panel,
         color(0xff_d2_4a),
     );
-    label(
+    spawn_label(
+        &mut commands,
         Field::ReticlePrompt,
         14.,
         Node {
@@ -166,7 +173,41 @@ pub fn setup(mut commands: Commands) {
         Color::srgba(0.03, 0.065, 0.10, 0.72),
         color(0xff_e5_49),
     );
+    spawn_combo_hud(&mut commands, panel);
     spawn_reticle(&mut commands);
+}
+
+fn spawn_combo_hud(commands: &mut Commands, panel: Color) {
+    let abs = PositionType::Absolute;
+    spawn_label(
+        commands,
+        Field::ComboCount,
+        28.,
+        Node {
+            position_type: abs,
+            top: px(22),
+            right: px(22),
+            padding: UiRect::axes(px(18), px(8)),
+            border: UiRect::right(px(5)),
+            ..default()
+        },
+        panel,
+        color(0xff_bc_38),
+    );
+    spawn_label(
+        commands,
+        Field::ComboRank,
+        15.,
+        Node {
+            position_type: abs,
+            top: px(72),
+            right: px(22),
+            padding: UiRect::axes(px(14), px(4)),
+            ..default()
+        },
+        panel,
+        color(0xff_64_31),
+    );
 }
 
 type ReticleQuery<'w, 's> = Single<
@@ -180,19 +221,22 @@ type ReticleQuery<'w, 's> = Single<
     (With<ReticleDot>, Without<Field>),
 >;
 
+/// What the HUD shows: its fields and the reticle.
+type Shown = Or<(With<Field>, With<ReticleDot>)>;
+
+/// Nothing of the fight over the title screen.
+pub fn hide(mut shown: Query<&mut Visibility, Shown>) {
+    for mut visibility in &mut shown {
+        visibility.set_if_neq(Visibility::Hidden);
+    }
+}
+
 pub fn update(
     session: Res<Session>,
-    window: Single<&Window>,
-    mut scale: ResMut<UiScale>,
     mut labels: Query<(&Field, &mut Text, &mut Visibility)>,
     mut reticle: ReticleQuery<'_, '_>,
 ) {
     let session = session.into_inner();
-    let window = window.into_inner();
-    let factor = (window.width() / 980.).min(window.height() / 540.);
-    if (scale.0 - factor.clamp(0.4, 1.)).abs() > f32::EPSILON {
-        scale.0 = factor.clamp(0.4, 1.);
-    }
     for (field, mut text, mut visibility) in &mut labels {
         let value = field.label(session);
         visibility.set_if_neq(if value.is_empty() {

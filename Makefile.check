@@ -1,7 +1,7 @@
 check: ## TARGET=//tests/unit:combat_test FILTER=name
 	$(pinned)
 	$(fmt)
-	$(call bazel,$(BUILD_ALL_OUTPUT_BASE),test,$(or $(TARGET),//tests/... //src/apps/client:swarm //tools/...)$(if $(FILTER), --test_arg=$(FILTER)))
+	$(call bazel,$(BUILD_ALL_OUTPUT_BASE),test,$(or $(TARGET),//tests/... //src/apps/client:swarm //src/apps/client:combat //src/apps/client/menu //tools/...)$(if $(FILTER), --test_arg=$(FILTER)))
 
 ci: check release-zip ## everything CI runs
 
