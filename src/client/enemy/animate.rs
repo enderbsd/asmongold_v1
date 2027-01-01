@@ -70,6 +70,7 @@ pub fn clear_sightline(
     let hero = player.into_inner().translation;
     let end = rip.active.map_or(hero, |a| a.focus());
     let segment = end - start;
+    let subject_center = rip.active.map(|a| a.point(Vec3::new(0., 0.45, 1.25)));
     for (root, mut visibility) in &mut visuals {
         let Ok(body) = bodies.get(root.owner) else {
             continue;
@@ -79,7 +80,14 @@ pub fn clear_sightline(
         let nearest = start + segment * along.clamp(0., 1.);
         let subject =
             rip.active.is_some_and(|a| a.victim == root.owner) || rip.target == Some(root.owner);
-        let blocked = pos.distance(nearest) < 1.55 || pos.distance(start) < 1.75;
+        // Chest claws project well in front of the collision capsule.
+        let crowding = subject_center.is_some_and(|center| {
+            let claw = body.transform_point(Vec3::new(0., -0.25, -1.95));
+            pos.distance(center) < 2.05
+                || claw.distance(center) < 1.4
+                || claw.distance(nearest) < 1.15
+        });
+        let blocked = crowding || pos.distance(nearest) < 1.55 || pos.distance(start) < 1.75;
         visibility.set_if_neq(if blocked && !subject {
             Visibility::Hidden
         } else {

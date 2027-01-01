@@ -362,3 +362,56 @@ fn neo_hold_space_launches_blasts_nearby_monster_and_blocks_air_rips() {
         FlightPhase::Grounded
     );
 }
+
+#[test]
+fn one_long_frame_detaches_launches_and_recovers_once() {
+    let mut app = arena();
+    let (victim, arm) = start_rip(&mut app);
+    app.insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_secs(1)));
+    app.update();
+    let world = app.world_mut();
+    assert_eq!(world.resource::<MatchState>().ripped, 1);
+    assert!(world.resource::<RipState>().active.is_none());
+    assert!(world.get::<ChildOf>(arm).is_none());
+    for id in [victim, arm] {
+        assert_eq!(
+            world.get::<CollisionGroups>(id).expect("debris").filters,
+            GROUP_WORLD
+        );
+        assert!(world.get::<Velocity>(id).expect("launch").linear.length() > 0.);
+    }
+    assert!((world.resource::<Time<Virtual>>().relative_speed() - 1.).abs() < f32::EPSILON);
+    app.update();
+    assert_eq!(app.world().resource::<MatchState>().ripped, 1);
+}
+
+#[test]
+fn shoulder_sweeps_stay_inside_the_arena_and_restore_view() {
+    for left in [false, true] {
+        let mut app = arena();
+        let world = app.world_mut();
+        world.resource_mut::<PlayerInput>().left_shoulder = left;
+        world
+            .query_filtered::<&mut Transform, With<Player>>()
+            .single_mut(world)
+            .expect("player")
+            .translation
+            .x = if left { -39.1 } else { 39.1 };
+        frames(&mut app, 3);
+        start_rip(&mut app);
+        for _ in 0..48 {
+            app.update();
+            let world = app.world_mut();
+            let camera = world
+                .query_filtered::<&Transform, With<Camera3d>>()
+                .single(world)
+                .expect("camera");
+            assert!(camera.translation.x.abs() < combat::EDGE);
+            assert!(camera.rotation.is_finite());
+        }
+        let input = app.world().resource::<PlayerInput>();
+        assert_eq!(input.left_shoulder, left);
+        assert!(!input.first_person);
+        assert!(app.world().resource::<RipState>().active.is_none());
+    }
+}

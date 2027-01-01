@@ -17,27 +17,34 @@ The first build downloads toolchains and compiles Bevy.
 | Rip one chest arm | Left click |
 | Move | WASD |
 | Dash, then sprint | Press and hold left Shift |
-| Jump | Space |
+| Jump or charge flight | Tap or hold Space |
 | Toggle first person or over the shoulder | V |
 | Switch shoulders | Q |
 | Pause or resume | Esc |
 | Resume after losing focus | Left click |
 | Reset the arena and counter | Enter |
 
-Each click commits to a 1.3-second sequence. A miss does nothing. Holding the
-button or clicking during a rip won't queue another one.
+Each successful grab starts a 950 ms finisher. A miss does nothing. Holding the
+button or clicking during a rip won't queue another one. Flight blocks grabs.
+
+Each shuffle includes Uppercut, Spartan, Backhand, Headbutt, Hammer, Haymaker,
+Knee, Clothesline, Double Palm and Executioner. Every move plays once before the
+next shuffle, with no immediate repeats across shuffles. Switching shoulders
+mirrors the strike. First person keeps the camera at eye level.
 
 ## Timing
 
 | Real time | Action | World speed |
 | --- | --- | --- |
-| 0–180 ms | Close in and grab | 1× |
-| 180–600 ms | Brace and stretch the arm | 1× to 0.25× |
-| 600–670 ms | Snap, camera kick and burst | Frozen |
-| 670–1060 ms | Pull the arm free as the victim flies back | 0.18× |
-| 1060–1300 ms | Toss the arm and return control | 0.18× to 1× |
+| 0–100 ms | Close in and grab | 1× |
+| 100–260 ms | Brace and stretch the arm | 1× to 0.25× |
+| 260–300 ms | Detach the arm, count the rip and replace the alien | Frozen |
+| 300–550 ms | Pull free, wind up and strike | 0.15× |
+| 550–840 ms | Launch the victim and follow through | 0.15× |
+| 840–950 ms | Restore the original view and return control | 0.15× to 1× |
 
-The hands and camera use the real-time sequence in `src/client/combat/rip.rs`.
+Backhand uses the arm for the finishing blow. The other moves release it at
+415 ms as the strike starts. The hands and camera use the real-time sequence in `src/client/combat/rip.rs`.
 Rapier advances in 60 Hz simulation steps with four substeps. The launched alien
 and discarded arm collide only with the environment. Each disappears after
 three seconds of simulation time.

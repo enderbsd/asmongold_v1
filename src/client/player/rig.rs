@@ -48,50 +48,108 @@ fn joint(c: &mut Commands, parent: Option<Entity>, actor: Actor, part: Part, sid
 
 fn armor(c: &mut Commands, kit: &Kit, parent: Entity, suit: u32, trim: u32) {
     let head = joint(c, Some(parent), Actor::Hero, Part::Head, 0.);
-    let mut piece = |mesh, color, pos: [f32; 3], scale: [f32; 3]| {
+    let mut piece = |mount, mesh, color, pos: [f32; 3], scale: [f32; 3]| {
         c.spawn((
             kit.part(
                 mesh,
                 color,
                 Transform::from_translation(pos.into()).with_scale(scale.into()),
             ),
-            ChildOf(if pos[1] > 0.51 { head } else { parent }),
+            ChildOf(mount),
         ));
     };
-    piece(&kit.stone, INK, [0., 0.16, 0.], [0.255, 0.37, 0.18]);
-    piece(&kit.cube, suit, [0., 0.32, 0.], [0.49, 0.32, 0.37]);
-    piece(&kit.cube, STEEL, [0., 0.03, 0.], [0.435, 0.095, 0.34]);
-    piece(&kit.cube, trim, [0., 0.04, 0.17], [0.16, 0.07, 0.025]);
-    piece(&kit.cube, INK, [0., 0.32, 0.20], [0.26, 0.31, 0.085]);
-    for y in [0.26, 0.32, 0.38] {
-        piece(&kit.cube, LIGHT, [0., y, 0.247], [0.155, 0.024, 0.015]);
-    }
-    piece(&kit.cube, trim, [0., 0.32, -0.195], [0.28, 0.08, 0.027]);
-    piece(&kit.cylinder, trim, [0., 0.51, 0.], [0.245, 0.105, 0.23]);
+    piece(parent, &kit.stone, INK, [0., 0.16, 0.], [0.255, 0.37, 0.18]);
+    piece(parent, &kit.cube, suit, [0., 0.32, 0.], [0.49, 0.32, 0.37]);
     piece(
+        parent,
+        &kit.cube,
+        STEEL,
+        [0., 0.03, 0.],
+        [0.435, 0.095, 0.34],
+    );
+    piece(
+        parent,
+        &kit.cube,
+        trim,
+        [0., 0.04, 0.17],
+        [0.16, 0.07, 0.025],
+    );
+    piece(
+        parent,
+        &kit.cube,
+        INK,
+        [0., 0.32, 0.20],
+        [0.26, 0.31, 0.085],
+    );
+    for y in [0.26, 0.32, 0.38] {
+        piece(
+            parent,
+            &kit.cube,
+            LIGHT,
+            [0., y, 0.247],
+            [0.155, 0.024, 0.015],
+        );
+    }
+    piece(
+        parent,
+        &kit.cube,
+        trim,
+        [0., 0.32, -0.195],
+        [0.28, 0.08, 0.027],
+    );
+    piece(
+        parent,
+        &kit.cylinder,
+        trim,
+        [0., 0.51, 0.],
+        [0.245, 0.105, 0.23],
+    );
+    piece(
+        head,
         &kit.stone,
         OFFWHITE,
         [0., 0.72, -0.02],
         [0.226, 0.236, 0.236],
     );
-    piece(&kit.cube, INK, [0., 0.713, -0.201], [0.348, 0.153, 0.112]);
-    piece(&kit.cube, LIGHT, [0., 0.725, -0.261], [0.259, 0.032, 0.012]);
-    piece(&kit.cube, suit, [0., 0.73, 0.2], [0.18, 0.1, 0.044]);
+    piece(
+        head,
+        &kit.cube,
+        INK,
+        [0., 0.713, -0.201],
+        [0.348, 0.153, 0.112],
+    );
+    piece(
+        head,
+        &kit.cube,
+        LIGHT,
+        [0., 0.725, -0.261],
+        [0.259, 0.032, 0.012],
+    );
+    piece(head, &kit.cube, suit, [0., 0.73, 0.2], [0.18, 0.1, 0.044]);
     for s in [-1., 1.] {
         piece(
+            head,
             &kit.cube,
             INK,
             [s * 0.208, 0.714, -0.015],
             [0.064, 0.17, 0.135],
         );
-        piece(&kit.cube, trim, [s * 0.24, 0.73, -0.015], [0.02, 0.1, 0.07]);
         piece(
+            head,
+            &kit.cube,
+            trim,
+            [s * 0.24, 0.73, -0.015],
+            [0.02, 0.1, 0.07],
+        );
+        piece(
+            parent,
             &kit.stone,
             suit,
             [s * 0.304, 0.388, 0.],
             [0.15, 0.154, 0.165],
         );
         piece(
+            parent,
             &kit.cube,
             OFFWHITE,
             [s * 0.195, 0.344, 0.189],
@@ -127,15 +185,14 @@ fn fist(c: &mut Commands, kit: &Kit, parent: Entity, actor: Actor, side: f32, su
         }
     }
     if actor == Actor::Hands {
+        let forearm = joint(c, Some(parent), actor, Part::Lower, side);
         c.spawn((
             kit.part(
                 &kit.cube,
                 STEEL,
-                Transform::from_xyz(0., -0.20, 0.27)
-                    .with_scale(Vec3::new(0.16, 0.16, 0.38))
-                    .with_rotation(Quat::from_rotation_x(0.65)),
+                Transform::from_scale(Vec3::new(0.15, 1., 0.15)),
             ),
-            ChildOf(fist),
+            ChildOf(forearm),
             NotShadowCaster,
         ));
     }
@@ -441,7 +498,12 @@ pub fn animate_hero_rig(
             )
         });
         let shoulder = Vec3::new(side * 0.314, 0.38, -0.04);
-        let elbow = (shoulder + fist) * 0.5 + Vec3::new(side * 0.16, -0.18, 0.06);
+        let elbow = if fp {
+            // The lower arm follows the wrist back to the edge of the first-person view.
+            Vec3::new(side * 0.43, -0.46, -0.09).lerp(fist, 0.28)
+        } else {
+            (shoulder + fist) * 0.5 + Vec3::new(side * 0.16, -0.18, 0.06)
+        };
         let elbow = action.map_or(elbow, |a| {
             let target = a.elbow(side, parent.transform_point(elbow));
             parent.rotation.inverse() * (target - parent.translation)

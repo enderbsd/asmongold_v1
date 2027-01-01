@@ -21,7 +21,7 @@ impl Action {
         let w = self.clock.windup();
         let t = self.clock.tension();
         let (pull, yaw, pitch) = match self.kind {
-            Headbutt => (0.38, 0., -0.46),
+            Headbutt => (-0.06, 0., -0.46),
             Knee => (0.29, 0.08, -0.74),
             Hammer => (0.14, 0.03, -0.62),
             Uppercut => (0.13, 0., -0.24),
@@ -29,12 +29,19 @@ impl Action {
             Backhand | Haymaker => (0.04, 0.38, -0.12),
             Clothesline | Executioner => (0.18, -0.27, -0.22),
         };
-        Transform::from_xyz(0., -0.07 * t, -0.11 * t - pull * w).with_rotation(Quat::from_euler(
-            EulerRot::YXZ,
-            yaw * self.side * w,
-            -0.28 * t + (pitch + 0.28) * w,
-            0.,
-        ))
+        let bow = match self.kind {
+            Headbutt => 0.33,
+            Knee => 0.08,
+            _ => 0.,
+        };
+        Transform::from_xyz(0., -0.07 * t - bow * w, -0.11 * t - pull * w).with_rotation(
+            Quat::from_euler(
+                EulerRot::YXZ,
+                yaw * self.side * w,
+                -0.28 * t + (pitch + 0.28) * w,
+                0.,
+            ),
+        )
     }
 
     pub fn attached(self) -> Transform {
@@ -108,9 +115,6 @@ impl Action {
         let w = self.clock.windup();
         let s = self.clock.strike();
         let f = self.clock.follow();
-        if self.kind == Backhand {
-            return grip.lerp(guard, f);
-        }
         let hit = self.contact();
         let (chamber, end) = match self.kind {
             DoublePalm => (
@@ -125,6 +129,7 @@ impl Action {
                 Vec3::new(sign * 0.13, 1.29, 0.38),
                 hit + self.vector(Vec3::X * sign * 0.13),
             ),
+            Backhand => return grip.lerp(guard, f),
             _ if !lead => (
                 Vec3::new(-0.55, 0.24, 0.62),
                 self.point(Vec3::new(-0.52, 0.21, 0.26)),
@@ -146,7 +151,6 @@ impl Action {
                 Vec3::new(0.47, 0.73, 0.62),
                 self.point(Vec3::new(0.64, 0.27, 0.13)),
             ),
-            Backhand => unreachable!(),
         };
         let pull = if lead || matches!(self.kind, DoublePalm | Hammer | Headbutt | Knee) {
             w
@@ -181,7 +185,7 @@ impl Action {
             Uppercut => (-0.52, 0.62, 0.14, 0.48),
             Spartan => (0.38, -0.54, 0.42, 0.08),
             Backhand => (-0.85, 0.96, -0.22, 0.18),
-            Headbutt => (0.04, 0., -0.63, 0.44),
+            Headbutt => (0.04, 0., -0.37, 0.46),
             Hammer => (-0.08, 0.12, -0.68, 0.3),
             Haymaker => (-0.98, 0.88, -0.34, 0.43),
             Knee => (-0.37, 0.21, 0.09, 0.28),
@@ -205,7 +209,7 @@ impl Action {
     pub fn head(self) -> Transform {
         let strike = self.clock.strike() * (1. - self.clock.follow());
         let pitch = if self.kind == Headbutt {
-            -0.68 * strike
+            -0.45 * strike
         } else {
             0.1 * self.clock.tension() * self.clock.grip()
         };

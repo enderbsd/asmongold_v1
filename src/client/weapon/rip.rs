@@ -158,16 +158,11 @@ pub fn step(
         snap(&mut commands, &mut scene, action, &mut state);
     }
     let release = action.kind.discard();
-    if release == RipPhase::Strike && clock.entered(release) {
-        discard(&mut commands, action);
-    }
     if clock.entered(RipPhase::Impact) {
         impact(&mut commands, &mut scene, action);
-        if release == RipPhase::Impact {
-            discard(&mut commands, action);
-        }
     }
     if clock.entered(release) {
+        discard(&mut commands, action);
         scene.sfx.write(PlaySfx::new(Sfx::Release, 1.15, 0.58));
     } else if clock.phase() == RipPhase::Windup
         || (clock.phase() == RipPhase::Strike && release == RipPhase::Impact)
