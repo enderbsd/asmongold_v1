@@ -4,7 +4,7 @@ use bevy::{
     time::TimeUpdateStrategy, window::CursorOptions,
 };
 use bevy_rapier3d::prelude::{CollisionGroups, Velocity};
-use combat::{FlightPhase, MONSTER_COUNT, RipPhase};
+use combat::{FinisherDeck, FinisherKind, FlightPhase, MONSTER_COUNT, RipPhase};
 use gameplay::{
     GROUP_WORLD, GameplayPlugin, MatchState, Monster, MonsterState, Player, PlayerInput,
     PlayerMotion, RipState,
@@ -37,6 +37,7 @@ fn arena() -> App {
     app.finish();
     app.cleanup();
     app.update();
+    app.world_mut().resource_mut::<RipState>().deck = FinisherDeck::seeded(412);
     app
 }
 
@@ -109,7 +110,7 @@ fn misses_and_holding_do_not_queue_grabs() {
 fn snap_isolates_the_victim_then_discards_the_same_arm() {
     let mut app = arena();
     let (victim, arm) = start_rip(&mut app);
-    frames(&mut app, 29);
+    frames(&mut app, 12);
     assert!(app.world().get::<ChildOf>(arm).is_some());
     assert_eq!(app.world().resource::<MatchState>().ripped, 0);
     app.update();
@@ -125,6 +126,20 @@ fn snap_isolates_the_victim_then_discards_the_same_arm() {
             .filters,
         GROUP_WORLD
     );
+    assert_eq!(
+        world.get::<Velocity>(victim).expect("locked").linear,
+        Vec3::ZERO
+    );
+    frames(&mut app, 14);
+    assert_eq!(
+        app.world()
+            .get::<Velocity>(victim)
+            .expect("still locked")
+            .linear,
+        Vec3::ZERO
+    );
+    app.update();
+    let world = app.world_mut();
     for (id, v) in world
         .query_filtered::<(Entity, &Velocity), With<Monster>>()
         .iter(world)
@@ -152,7 +167,7 @@ fn snap_isolates_the_victim_then_discards_the_same_arm() {
 fn pause_and_reset_during_freeze_do_not_leave_time_stopped() {
     let mut app = arena();
     let (_, arm) = start_rip(&mut app);
-    frames(&mut app, 30);
+    frames(&mut app, 13);
     *app.world_mut().resource_mut::<Overlay>() = Overlay::Settings;
     frames(&mut app, 80);
     assert_eq!(
@@ -184,7 +199,14 @@ fn consecutive_rips_replenish_the_crowd_and_retire_all_props() {
     let mut app = arena();
     frames(&mut app, 220);
     let mut launched = Vec::new();
-    for count in 1..=24 {
+    let mut bag = Vec::new();
+    for count in 1..=100 {
+        if bag.len() == FinisherKind::ALL.len() {
+            bag.clear();
+        }
+        let mut input = app.world_mut().resource_mut::<PlayerInput>();
+        input.first_person = (count - 1) / 20 % 2 == 1;
+        input.left_shoulder = (count - 1) / 10 % 2 == 1;
         // Pan across the crowd while reinforcements approach.
         for _ in 0..1100 {
             if app.world().resource::<RipState>().target.is_some() {
@@ -195,19 +217,28 @@ fn consecutive_rips_replenish_the_crowd_and_retire_all_props() {
         }
         press(&mut app);
         release(&mut app);
-        let victim = app
+        let action = app
             .world()
             .resource::<RipState>()
             .active
-            .expect("available chest")
-            .victim;
+            .expect("available chest");
+        let victim = action.victim;
+        assert!(!bag.contains(&action.kind));
+        bag.push(action.kind);
         let arm = app
             .world()
             .get::<Monster>(victim)
             .expect("victim")
             .chest_arm_root;
         launched.extend([victim, arm]);
-        frames(&mut app, 65);
+        frames(&mut app, 28);
+        let velocity = app
+            .world()
+            .get::<Velocity>(victim)
+            .expect("launched")
+            .linear;
+        assert!((velocity - action.vector(action.kind.spec().launch)).length() < 0.001);
+        frames(&mut app, 20);
         let world = app.world_mut();
         assert!(world.resource::<RipState>().active.is_none());
         assert_eq!(world.resource::<MatchState>().ripped, count);
@@ -217,7 +248,7 @@ fn consecutive_rips_replenish_the_crowd_and_retire_all_props() {
                 .iter()
                 .filter(|&&id| world.get_entity(id).is_ok())
                 .count()
-                <= 12
+                <= 20
         );
     }
     frames(&mut app, 160);
@@ -240,14 +271,14 @@ fn set_focus(world: &mut World, focused: bool) {
 fn focus_loss_suspends_and_return_to_title_clears_the_grab() {
     let mut app = arena();
     let (victim, arm) = start_rip(&mut app);
-    frames(&mut app, 15);
+    frames(&mut app, 7);
     set_focus(app.world_mut(), false);
     frames(&mut app, 80);
     assert_eq!(app.world().resource::<MatchState>().ripped, 0);
     set_focus(app.world_mut(), true);
     release(&mut app);
     press(&mut app);
-    frames(&mut app, 16);
+    frames(&mut app, 7);
     assert_eq!(app.world().resource::<MatchState>().ripped, 1);
     app.world_mut()
         .resource_mut::<NextState<Screen>>()

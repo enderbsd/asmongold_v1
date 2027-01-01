@@ -320,7 +320,7 @@ pub(super) fn spawn_one(commands: &mut Commands, kit: &Kit, index: usize, spot: 
     let fi = f32::from(u16::try_from(index).unwrap_or(0));
     commands.entity(root).insert(Monster {
         state: MonsterState::Stalking,
-        speed: 2.55 + 0.35 * (fi * 3.71).sin(),
+        speed: (2.55 + 0.35 * (fi * 3.71).sin()) * 1.25,
         yaw,
         phase: fi * 1.3,
         flank: if index.is_multiple_of(2) { 0.48 } else { -0.48 },

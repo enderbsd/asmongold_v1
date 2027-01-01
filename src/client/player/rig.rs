@@ -3,7 +3,7 @@
 use super::{CameraRig, Player, PlayerInput, PlayerMotion};
 use crate::{
     arena::{BLUE, INK, Kit, LIGHT, OFFWHITE, STEEL, YELLOW},
-    weapon::RipState,
+    weapon::{Action, RipState},
 };
 use bevy::{light::NotShadowCaster, prelude::*};
 use combat::FlightPhase;
@@ -21,7 +21,10 @@ enum Part {
     Fist,
     Upper,
     Lower,
-    Leg,
+    Head,
+    Thigh,
+    Shin,
+    Boot,
 }
 
 #[derive(Component)]
@@ -44,6 +47,7 @@ fn joint(c: &mut Commands, parent: Option<Entity>, actor: Actor, part: Part, sid
 }
 
 fn armor(c: &mut Commands, kit: &Kit, parent: Entity, suit: u32, trim: u32) {
+    let head = joint(c, Some(parent), Actor::Hero, Part::Head, 0.);
     let mut piece = |mesh, color, pos: [f32; 3], scale: [f32; 3]| {
         c.spawn((
             kit.part(
@@ -51,7 +55,7 @@ fn armor(c: &mut Commands, kit: &Kit, parent: Entity, suit: u32, trim: u32) {
                 color,
                 Transform::from_translation(pos.into()).with_scale(scale.into()),
             ),
-            ChildOf(parent),
+            ChildOf(if pos[1] > 0.51 { head } else { parent }),
         ));
     };
     piece(&kit.stone, INK, [0., 0.16, 0.], [0.255, 0.37, 0.18]);
@@ -151,6 +155,7 @@ pub fn spawn_hero_rig(mut commands: Commands, kit: Res<Kit>) {
         };
         for side in [-1., 1.] {
             fist(&mut commands, kit, upper_parent, actor, side, suit);
+            spawn_legs(&mut commands, kit, root, actor, side, suit);
             if actor == Actor::Hands {
                 continue;
             }
@@ -173,23 +178,33 @@ pub fn spawn_hero_rig(mut commands: Commands, kit: Res<Kit>) {
                     ChildOf(id),
                 ));
             }
-            let leg = joint(&mut commands, Some(root), actor, Part::Leg, side);
-            for (paint, pos, scale) in [
-                (INK, [0., -0.38, 0.], [0.184, 0.76, 0.18]),
-                (suit, [0., -0.25, 0.], [0.215, 0.32, 0.218]),
-                (STEEL, [0., -0.475, -0.059], [0.183, 0.15, 0.194]),
-                (OFFWHITE, [0., -0.74, -0.058], [0.227, 0.185, 0.351]),
-                (INK, [0., -0.845, -0.058], [0.239, 0.055, 0.359]),
-            ] {
-                commands.spawn((
-                    kit.part(
-                        &kit.cube,
-                        paint,
-                        Transform::from_translation(pos.into()).with_scale(scale.into()),
-                    ),
-                    ChildOf(leg),
-                ));
-            }
+        }
+    }
+}
+
+fn spawn_legs(c: &mut Commands, kit: &Kit, root: Entity, actor: Actor, side: f32, suit: u32) {
+    for (part, paint, size) in [
+        (Part::Thigh, suit, [0.21, 1., 0.22]),
+        (Part::Shin, STEEL, [0.18, 1., 0.19]),
+        (Part::Boot, OFFWHITE, [0.23, 0.20, 0.36]),
+    ] {
+        let id = joint(c, Some(root), actor, part, side);
+        let mut mesh = c.spawn((
+            kit.part(&kit.cube, paint, Transform::from_scale(size.into())),
+            ChildOf(id),
+        ));
+        if actor == Actor::Hands {
+            mesh.insert(NotShadowCaster);
+        }
+        if matches!(part, Part::Boot) {
+            c.spawn((
+                kit.part(
+                    &kit.cube,
+                    INK,
+                    Transform::from_xyz(0., -0.1, 0.).with_scale(Vec3::new(0.24, 0.055, 0.37)),
+                ),
+                ChildOf(id),
+            ));
         }
     }
 }
@@ -215,8 +230,7 @@ fn compute_pose(
     pos: Vec3,
     facing: Quat,
     motion: &PlayerMotion,
-    weight: f32,
-    tension: f32,
+    action: Option<Action>,
     elapsed: f32,
 ) -> RigPose {
     let crouch = motion.flight.crouch_weight();
@@ -248,13 +262,13 @@ fn compute_pose(
     } else if land > 0.01 {
         -0.32 * land
     } else {
-        -0.25 * weight + 0.55 * tension
+        0.
     };
-    let twist = 0.35 * tension + 0.36 * crouch;
+    let twist = 0.36 * crouch;
     let torso = Transform::from_rotation(Quat::from_euler(EulerRot::YXZ, twist, lean, 0.));
     RigPose {
         hero,
-        torso,
+        torso: action.map_or(torso, Action::torso),
         crouch,
         land,
         flight_blend,
@@ -337,6 +351,32 @@ fn leg_transform(
     ))
 }
 
+fn leg_pose(
+    part: Part,
+    base: Transform,
+    hero: Transform,
+    parent: Transform,
+    kick: Option<(Vec3, Vec3, f32)>,
+) -> Transform {
+    let hip = hero.transform_point(base.translation);
+    let leg = hero * base;
+    let mut knee = leg.transform_point(Vec3::new(0., -0.39, -0.04));
+    let mut ankle = leg.transform_point(Vec3::new(0., -0.74, -0.06));
+    let mut boot = leg.rotation;
+    if let Some((k, a, w)) = kick {
+        knee = knee.lerp(k, w);
+        ankle = ankle.lerp(a, w);
+        boot = boot.slerp(hero.rotation * Quat::from_rotation_x(1.12), w);
+    }
+    let local = |p: Vec3| parent.rotation.inverse() * (p - parent.translation);
+    match part {
+        Part::Thigh => limb(local(hip), local(knee)),
+        Part::Shin => limb(local(knee), local(ankle)),
+        _ => Transform::from_translation(local(ankle))
+            .with_rotation(parent.rotation.inverse() * boot),
+    }
+}
+
 pub fn animate_hero_rig(
     (input, motion, rip, rig): (
         Res<PlayerInput>,
@@ -367,8 +407,7 @@ pub fn animate_hero_rig(
         pos,
         facing,
         motion,
-        weight,
-        tension,
+        action,
         virtual_time.into_inner().elapsed_secs(),
     );
     let hands = Transform::from_translation(rig.eye).with_rotation(rig.camera_rot);
@@ -377,9 +416,25 @@ pub fn animate_hero_rig(
         let side = joint.side;
         let sway = motion.stride.sin() * side * (1. - weight);
         let parent = if fp { hands } else { pose.hero * pose.torso };
+        if matches!(joint.part, Part::Thigh | Part::Shin | Part::Boot) {
+            let kick = action.and_then(|a| a.kick(side));
+            *visibility = if fp && !kick.is_some_and(|(_, _, w)| w > 0.) {
+                Visibility::Hidden
+            } else {
+                Visibility::Inherited
+            };
+            *transform = leg_pose(
+                joint.part,
+                leg_transform(side, sway, tension, motion, &pose),
+                pose.hero,
+                if fp { hands } else { pose.hero },
+                kick,
+            );
+            continue;
+        }
         let rest = rest_fist(fp, side, sway, motion, &pose);
         let fist = action.map_or(rest, |a| {
-            let grip = a.grip() + a.forward.cross(Vec3::Y) * side * 0.18;
+            let grip = a.fist(side);
             rest.lerp(
                 parent.rotation.inverse() * (grip - parent.translation),
                 weight,
@@ -387,6 +442,10 @@ pub fn animate_hero_rig(
         });
         let shoulder = Vec3::new(side * 0.314, 0.38, -0.04);
         let elbow = (shoulder + fist) * 0.5 + Vec3::new(side * 0.16, -0.18, 0.06);
+        let elbow = action.map_or(elbow, |a| {
+            let target = a.elbow(side, parent.transform_point(elbow));
+            parent.rotation.inverse() * (target - parent.translation)
+        });
         *transform = match joint.part {
             Part::Body => {
                 *visibility = if fp == rig.inside {
@@ -402,7 +461,8 @@ pub fn animate_hero_rig(
                 .with_scale(Vec3::splat(if fp { 0.76 + 0.24 * weight } else { 1. })),
             Part::Upper => limb(shoulder, elbow),
             Part::Lower => limb(elbow, fist),
-            Part::Leg => leg_transform(side, sway, tension, motion, &pose),
+            Part::Head => action.map_or(Transform::IDENTITY, Action::head),
+            Part::Thigh | Part::Shin | Part::Boot => unreachable!(),
         };
     }
 }

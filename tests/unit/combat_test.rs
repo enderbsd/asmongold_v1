@@ -1,8 +1,8 @@
 use combat::{
     DashState, EDGE, FLIGHT_ALTITUDE_MAX, FLIGHT_BLAST_RADIUS, FLIGHT_BOOST_SPEED,
-    FLIGHT_CHARGE_TIME, FlightInput, FlightPhase, FlightState, JUMP_SPEED, MONSTER_COUNT, RipPhase,
-    RipSequence, STEP, SpaceState, TAKEOFF_SPEED, Vec2, Vec3, blitz_knockback,
-    movement::replacement, radial_knockback, spawn_positions, vertical_speed,
+    FLIGHT_CHARGE_TIME, FinisherDeck, FinisherKind, FlightInput, FlightPhase, FlightState,
+    JUMP_SPEED, MONSTER_COUNT, RipPhase, RipSequence, STEP, SpaceState, TAKEOFF_SPEED, Vec2, Vec3,
+    blitz_knockback, movement::replacement, radial_knockback, spawn_positions, vertical_speed,
 };
 use std::time::Duration;
 
@@ -47,7 +47,7 @@ fn rip_has_a_single_freeze_and_recovers_at_every_frame_rate() {
     for fps in [30, 60, 144] {
         let mut seq = RipSequence::default();
         let mut previous = Duration::ZERO;
-        let mut crossings = [0; 5];
+        let mut crossings = [0; 7];
         for frame in 1..=fps * 2 {
             let now = Duration::from_secs_f64(f64::from(frame) / f64::from(fps));
             seq.advance(now.checked_sub(previous).expect("monotonic frames"));
@@ -55,20 +55,22 @@ fn rip_has_a_single_freeze_and_recovers_at_every_frame_rate() {
             for (n, phase) in crossings.iter_mut().zip([
                 RipPhase::Struggle,
                 RipPhase::Snap,
-                RipPhase::Flight,
+                RipPhase::Windup,
+                RipPhase::Strike,
+                RipPhase::Impact,
                 RipPhase::Release,
                 RipPhase::Complete,
             ]) {
                 *n += u8::from(seq.entered(phase));
             }
-            assert_eq!(seq.speed() == 0., (600..670).contains(&now.as_millis()));
+            assert_eq!(seq.speed() == 0., (260..300).contains(&now.as_millis()));
             assert_eq!(
                 seq.phase() == RipPhase::Complete,
-                now >= Duration::from_millis(1300)
+                now >= Duration::from_millis(950)
             );
             assert!((0.0..=1.0).contains(&seq.speed()));
         }
-        assert_eq!(crossings, [1; 5]);
+        assert_eq!(crossings, [1; 7]);
         assert!((seq.speed() - 1.).abs() < f32::EPSILON);
     }
 }
@@ -78,13 +80,15 @@ fn grip_holds_until_release_and_time_eases_back() {
     let mut seq = RipSequence::default();
     for (dt, phase, speed, grip) in [
         (0, RipPhase::Grab, 1., 0.),
-        (180, RipPhase::Struggle, 1., 1.),
-        (210, RipPhase::Struggle, 0.625, 1.),
-        (210, RipPhase::Snap, 0., 1.),
-        (70, RipPhase::Flight, 0.18, 1.),
-        (390, RipPhase::Release, 0.18, 1.),
-        (120, RipPhase::Release, 0.59, 0.5),
-        (120, RipPhase::Complete, 1., 0.),
+        (100, RipPhase::Struggle, 1., 1.),
+        (80, RipPhase::Struggle, 0.625, 1.),
+        (80, RipPhase::Snap, 0., 1.),
+        (40, RipPhase::Windup, 0.15, 1.),
+        (115, RipPhase::Strike, 0.15, 1.),
+        (135, RipPhase::Impact, 0.15, 1.),
+        (290, RipPhase::Release, 0.15, 1.),
+        (55, RipPhase::Release, 0.575, 0.5),
+        (55, RipPhase::Complete, 1., 0.),
     ] {
         seq.advance(Duration::from_millis(dt));
         assert_eq!(seq.phase(), phase);
@@ -99,6 +103,7 @@ fn a_long_frame_cannot_skip_or_repeat_the_snap_or_release() {
     for first in [true, false] {
         seq.advance(Duration::from_secs(2));
         assert_eq!(seq.entered(RipPhase::Snap), first);
+        assert_eq!(seq.entered(RipPhase::Impact), first);
         assert_eq!(seq.entered(RipPhase::Release), first);
         assert_eq!(seq.phase(), RipPhase::Complete);
     }
@@ -257,4 +262,22 @@ fn flight_knockback_blasts_and_blitzes_monsters_outward() {
     );
     assert!(blin.z < -12. && blin.x > 4. && blin.y > 5.);
     assert!(bang.length() > 5.);
+}
+
+#[test]
+fn seeded_deck_exhausts_each_bag_without_repeating_at_the_seam() {
+    let mut deck = FinisherDeck::seeded(42);
+    let mut replay = FinisherDeck::seeded(42);
+    let mut last = None;
+    for _ in 0..100 {
+        let mut bag = Vec::new();
+        for _ in FinisherKind::ALL {
+            let kind = deck.draw();
+            assert_eq!(kind, replay.draw());
+            assert_ne!(last, Some(kind));
+            assert!(!bag.contains(&kind));
+            bag.push(kind);
+            last = Some(kind);
+        }
+    }
 }

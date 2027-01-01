@@ -50,6 +50,6 @@ rust_library(
     name = "combat",
     srcs = glob(["combat/**/*.rs"]),
     crate_root = "combat/lib.rs",
-    deps = ["@crates//:bevy_math"],
+    deps = ["@crates//:bevy_math", "@crates//:fastrand"],
     visibility = ["//tests/unit:__pkg__"],
 )

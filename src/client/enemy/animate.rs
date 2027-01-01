@@ -23,6 +23,11 @@ pub fn animate_monsters(
             }
         }
         if m.state == MonsterState::Dying {
+            if let Some(action) = rip.active.filter(|a| a.victim == entity)
+                && let Ok(mut torso) = parts.get_mut(m.torso)
+            {
+                *torso = action.lean();
+            }
             if let Ok(mut core) = parts.get_mut(m.socket_core) {
                 core.scale = Vec3::new(0.26, 0.26, 0.16) * (1. + 0.28 * (t * 16.).sin());
             }

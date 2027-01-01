@@ -1,4 +1,5 @@
 //! One committed chest-arm removal per click.
+mod choreography;
 mod rip;
 mod targeting;
 
@@ -7,11 +8,12 @@ use crate::{
     schedule::{RenderSet, ResetArena, SimSet, fighting},
 };
 use bevy::prelude::*;
-use combat::HZ;
+use combat::{FinisherDeck, HZ};
 pub use rip::Action;
 
 #[derive(Resource, Default)]
 pub struct RipState {
+    pub deck: FinisherDeck,
     pub active: Option<Action>,
     pub target: Option<Entity>,
 }

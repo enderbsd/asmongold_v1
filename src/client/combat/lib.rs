@@ -2,11 +2,13 @@
 
 #![forbid(unsafe_code)]
 
+pub mod finisher;
 pub mod flight;
 pub mod movement;
 pub mod rip;
 
 pub use bevy_math::{Vec2, Vec3};
+pub use finisher::{FinisherDeck, FinisherKind, FinisherSpec};
 pub use flight::{
     FLIGHT_ALTITUDE_MAX, FLIGHT_BLAST_RADIUS, FLIGHT_BOOST_SPEED, FLIGHT_CHARGE_TIME,
     FLIGHT_CRUISE_SPEED, FlightInput, FlightPhase, FlightState, FlightTick, JUMP_SPEED,
@@ -24,7 +26,7 @@ pub const STEP: f32 = 1. / HZ as f32;
 pub const RIP_REACH: f32 = 4.0;
 pub const DASH_COOLDOWN: f32 = 0.50;
 pub const DASH_DURATION: f32 = 0.16;
-pub const DASH_SPEED: f32 = 19.5;
+pub const DASH_SPEED: f32 = 19.5 * 1.15;
 
 pub(crate) fn smoothstep(edge0: f32, edge1: f32, x: f32) -> f32 {
     let t = ((x - edge0) / (edge1 - edge0)).clamp(0., 1.);

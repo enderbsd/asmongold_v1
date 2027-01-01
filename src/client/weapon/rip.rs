@@ -3,7 +3,7 @@ use super::{Detached, Lifetime, RipState};
 use crate::{
     arena::{ICHOR, Kit},
     audio::{PlaySfx, Sfx},
-    enemy::{self, CHEST_SOCKET_LOCAL, Monster, MonsterState},
+    enemy::{self, Monster, MonsterState},
     physics::{GROUP_DEBRIS, GROUP_WORLD},
     player::{CameraKick, Player, PlayerInput, PlayerMotion},
     schedule::MatchState,
@@ -11,64 +11,18 @@ use crate::{
 };
 use bevy::{ecs::system::SystemParam, prelude::*, time::Real};
 use bevy_rapier3d::prelude::*;
-use combat::{RipPhase, RipSequence, movement::replacement};
+use combat::{FinisherDeck, FinisherKind, RipPhase, RipSequence, movement::replacement};
 
 #[derive(Clone, Copy)]
 pub struct Action {
     pub victim: Entity,
+    pub kind: FinisherKind,
     pub stand: Vec3,
     pub clock: RipSequence,
     pub forward: Vec3,
-    arm: Entity,
-    body: Transform,
-    side: f32,
-}
-
-impl Action {
-    pub fn lean(self) -> Transform {
-        let tension = self.clock.tension();
-        Transform::from_xyz(0., -0.07 * tension, -0.11 * tension)
-            .with_rotation(Quat::from_rotation_x(-0.28 * tension))
-    }
-
-    pub fn attached(self) -> Transform {
-        let tension = self.clock.tension();
-        Transform::from_translation(CHEST_SOCKET_LOCAL)
-            .with_rotation(Quat::from_euler(
-                EulerRot::YXZ,
-                -self.side * 0.48 * self.clock.grip(),
-                -0.52 + 0.32 * tension,
-                0.,
-            ))
-            .with_scale(Vec3::new(
-                1. - 0.16 * tension,
-                1. - 0.16 * tension,
-                1. + 0.53 * tension,
-            ))
-    }
-
-    fn socket(self) -> Transform {
-        self.body * self.lean() * self.attached()
-    }
-
-    fn arm_pose(self) -> Transform {
-        let mut pose = self.socket();
-        let u = self.clock.flight();
-        let across = self.forward.cross(Vec3::Y) * self.side;
-        pose.translation += (-self.forward * 0.41 + across * 0.51 - Vec3::Y * 0.17) * u;
-        pose.rotation = Quat::from_rotation_y(self.side * 1.95 * u) * pose.rotation;
-        pose.scale = pose.scale.lerp(Vec3::ONE, u);
-        pose
-    }
-
-    pub fn grip(self) -> Vec3 {
-        self.arm_pose()
-            .transform_point(Vec3::new(0., -0.035, -0.42))
-    }
-
-    pub fn focus(self) -> Vec3 {
-        self.grip().lerp(self.socket().translation, 0.42) + Vec3::Y * 0.16
-    }
+    pub(super) arm: Entity,
+    pub(super) body: Transform,
+    pub side: f32,
 }
 
 #[derive(SystemParam)]
@@ -86,6 +40,7 @@ fn grab(
     scene: &mut Scene<'_, '_>,
     victim: Entity,
     input: &PlayerInput,
+    deck: &mut FinisherDeck,
 ) -> Option<Action> {
     let (_, mut monster, pose) = scene.enemies.get_mut(victim).ok()?;
     if monster.state != MonsterState::Stalking {
@@ -101,12 +56,13 @@ fn grab(
         .insert((body, Velocity::zero(), GravityScale(0.), LockedAxes::all()));
     scene.sfx.write(PlaySfx::new(Sfx::Grab, 0.94, 1.));
     Some(Action {
+        kind: deck.draw(),
         victim,
         arm: monster.chest_arm_root,
         body,
         forward,
         side: if input.left_shoulder { -1. } else { 1. },
-        stand: body.translation - forward * 2.15,
+        stand: body.translation - forward * 1.85,
         clock: RipSequence::default(),
     })
 }
@@ -114,29 +70,21 @@ fn grab(
 fn snap(commands: &mut Commands, scene: &mut Scene<'_, '_>, rip: Action, state: &mut MatchState) {
     let (_, mut victim, _) = scene.enemies.get_mut(rip.victim).expect("locked victim");
     victim.state = MonsterState::Dying;
-    let world_only = CollisionGroups::new(GROUP_DEBRIS, GROUP_WORLD);
-    commands.entity(rip.victim).insert((
-        Lifetime::new(),
-        GravityScale(1.),
-        LockedAxes::empty(),
-        world_only,
-        Velocity {
-            linear: rip.forward * 17. + Vec3::Y * 7.4,
-            angular: Vec3::Y.cross(rip.forward) * 10. + Vec3::Y * 3.,
-        },
-    ));
+    commands
+        .entity(rip.victim)
+        .insert(CollisionGroups::new(GROUP_DEBRIS, GROUP_WORLD));
     commands
         .entity(rip.arm)
         .remove::<ChildOf>()
         .insert((Detached, rip.arm_pose()));
     scene.bursts.write(SpawnBurst {
         at: rip.socket().translation,
-        normal: -rip.forward,
+        normal: -rip.forward + Vec3::Y * 0.3,
         color: ICHOR,
-        count: 34,
+        count: 18,
         speed: 9.,
     });
-    scene.kicks.write(CameraKick::new(-rip.forward, 0.24, 3.5));
+    scene.kicks.write(CameraKick::new(-rip.forward, 0.15, 2.2));
     scene.sfx.write(PlaySfx::new(Sfx::Rip, 0.88, 1.12));
     state.ripped = state.ripped.saturating_add(1);
     let occupied: Vec<_> = scene
@@ -150,7 +98,15 @@ fn snap(commands: &mut Commands, scene: &mut Scene<'_, '_>, rip: Action, state: 
 }
 
 fn discard(commands: &mut Commands, rip: Action) {
-    let across = rip.forward.cross(Vec3::Y) * rip.side;
+    let rip = Action {
+        clock: rip.clock.through(rip.kind.discard()),
+        ..rip
+    };
+    let toss = match rip.kind {
+        FinisherKind::DoublePalm => Vec3::new(0., -4., 0.),
+        FinisherKind::Backhand => Vec3::new(-11., 5., 3.),
+        _ => Vec3::new(-8.5, 3.8, 2.),
+    };
     commands.entity(rip.arm).insert((
         rip.arm_pose(),
         Lifetime::new(),
@@ -162,8 +118,8 @@ fn discard(commands: &mut Commands, rip: Action) {
         )]),
         CollisionGroups::new(GROUP_DEBRIS, GROUP_WORLD),
         Velocity {
-            linear: across * 8.5 + Vec3::Y * 3.8 + rip.forward * 2.,
-            angular: Vec3::Y * 9. + rip.forward * 5.,
+            linear: rip.vector(toss),
+            angular: (Vec3::Y * 9. + rip.forward * 5.) * rip.side,
         },
         Restitution::coefficient(0.32),
         Ccd::enabled(),
@@ -187,7 +143,7 @@ pub fn step(
             && !motion.into_inner().flight.blocks_combat()
             && let Some(victim) = rip.target
         {
-            rip.active = grab(&mut commands, &mut scene, victim, &controls);
+            rip.active = grab(&mut commands, &mut scene, victim, &controls, &mut rip.deck);
             rip.target = None;
         }
         return;
@@ -201,11 +157,56 @@ pub fn step(
     if clock.entered(RipPhase::Snap) {
         snap(&mut commands, &mut scene, action, &mut state);
     }
-    if clock.entered(RipPhase::Release) {
+    let release = action.kind.discard();
+    if release == RipPhase::Strike && clock.entered(release) {
         discard(&mut commands, action);
-        scene.sfx.write(PlaySfx::new(Sfx::Release, 1., 0.85));
-    } else if matches!(clock.phase(), RipPhase::Flight) {
+    }
+    if clock.entered(RipPhase::Impact) {
+        impact(&mut commands, &mut scene, action);
+        if release == RipPhase::Impact {
+            discard(&mut commands, action);
+        }
+    }
+    if clock.entered(release) {
+        scene.sfx.write(PlaySfx::new(Sfx::Release, 1.15, 0.58));
+    } else if clock.phase() == RipPhase::Windup
+        || (clock.phase() == RipPhase::Strike && release == RipPhase::Impact)
+    {
         commands.entity(action.arm).insert(action.arm_pose());
     }
     rip.active = (clock.phase() != RipPhase::Complete).then_some(action);
+}
+
+fn impact(commands: &mut Commands, scene: &mut Scene<'_, '_>, action: Action) {
+    let spec = action.kind.spec();
+    let linear = action.vector(spec.launch);
+    // Spin is an axial vector, so reflection also reverses its sign.
+    let angular = action.vector(spec.spin) * action.side;
+    let mut target = commands.entity(action.victim);
+    target.insert((
+        Lifetime::new(),
+        GravityScale(1.),
+        LockedAxes::empty(),
+        Velocity { linear, angular },
+    ));
+    if action.kind == FinisherKind::Hammer {
+        target.insert(Restitution::coefficient(0.95));
+    }
+    scene
+        .kicks
+        .write(CameraKick::new(-linear.normalize(), spec.kick, 5.5));
+    scene
+        .sfx
+        .write(PlaySfx::new(Sfx::Strike(action.kind), 1., 1.25));
+    scene.bursts.write(SpawnBurst {
+        at: action.contact(),
+        normal: linear.normalize(),
+        color: if action.kind == FinisherKind::Hammer {
+            crate::arena::SAND
+        } else {
+            crate::arena::OFFWHITE
+        },
+        count: spec.particles,
+        speed: 8. + linear.length() * 0.32,
+    });
 }

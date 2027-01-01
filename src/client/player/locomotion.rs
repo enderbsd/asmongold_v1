@@ -240,7 +240,7 @@ pub fn step_locomotion(
         motion.speed.y = vertical_speed(motion.speed.y, grounded, false, STEP);
         let approach = (rip.stand - pose.translation)
             .with_y(0.)
-            .clamp_length_max(19. * STEP);
+            .clamp_length_max(29. * STEP);
         controller.translation = Some(approach + Vec3::Y * motion.speed.y * STEP);
         return;
     }
@@ -304,9 +304,9 @@ pub fn step_locomotion(
 
     let dash_v = motion.dash.step(STEP);
     let mut max = if keys.pressed(KeyCode::ShiftLeft) {
-        9.4
+        9.4 * 1.15
     } else {
-        6.4
+        6.4 * 1.15
     };
     if matches!(motion.flight.phase, FlightPhase::Landing { .. }) {
         max *= 0.45;

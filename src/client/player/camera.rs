@@ -1,7 +1,11 @@
 //! Shoulder and first-person camera with real-time framing, flight banking, and impact spring.
 
 use super::{EYES, Player, PlayerInput, PlayerMotion};
-use crate::{physics::GROUP_WORLD, schedule::WorldCamera, weapon::RipState};
+use crate::{
+    physics::GROUP_WORLD,
+    schedule::WorldCamera,
+    weapon::{Action, RipState},
+};
 use bevy::{prelude::*, time::Real};
 use bevy_rapier3d::prelude::*;
 use menu::fov::Fov;
@@ -91,6 +95,37 @@ type WorldCameraQuery<'w, 's> = Single<
     (With<WorldCamera>, Without<Player>),
 >;
 
+impl Action {
+    fn boom(self) -> Vec3 {
+        let [entry, hit, exit] = self.kind.spec().camera;
+        let arc = entry
+            .lerp(hit, 0.38 * self.clock.windup() + 0.62 * self.clock.strike())
+            .lerp(exit, self.clock.follow());
+        let (sin, cos) = arc.x.to_radians().sin_cos();
+        self.vector(Vec3::new(sin * arc.z, arc.y, 0.82 - cos * arc.z))
+    }
+
+    fn first_person_offset(self) -> Vec3 {
+        use combat::FinisherKind::{
+            Backhand, Clothesline, DoublePalm, Executioner, Hammer, Haymaker, Headbutt, Knee,
+            Spartan, Uppercut,
+        };
+        let shift = match self.kind {
+            Uppercut => Vec3::new(-0.1, 0.18, 0.06),
+            Spartan => Vec3::new(-0.16, 0.04, -0.15),
+            Backhand => Vec3::new(-0.22, 0., -0.08),
+            Headbutt => Vec3::new(0., -0.09, 0.16),
+            Hammer => Vec3::new(0.11, -0.17, 0.04),
+            Haymaker => Vec3::new(0.20, 0.04, 0.06),
+            Knee => Vec3::new(-0.14, 0.1, -0.14),
+            Clothesline => Vec3::new(-0.18, -0.06, 0.18),
+            DoublePalm => Vec3::new(0., 0.08, -0.18),
+            Executioner => Vec3::new(0.22, -0.06, 0.1),
+        };
+        self.vector(shift) * (self.clock.strike() - 0.45 * self.clock.windup()) * self.clock.grip()
+    }
+}
+
 pub fn update_camera(
     (input, motion, rip, fov): (Res<PlayerInput>, Res<PlayerMotion>, Res<RipState>, Res<Fov>),
     (fixed_time, virtual_time): (Res<Time<Fixed>>, Res<Time<Virtual>>),
@@ -130,15 +165,7 @@ pub fn update_camera(
         Vec3::new(side * 1.48, 1.12, 3.05).lerp(Vec3::new(side * 1.30, 0.72, 2.55), crouch)
     };
     let normal = look * base_boom;
-    let boom = action.map_or(normal, |a| {
-        let arc = Quat::from_rotation_y(side * 12_f32.to_radians() * zoom);
-        let facing = Quat::from_rotation_arc(Vec3::NEG_Z, a.forward);
-        normal.lerp(
-            arc * facing * Vec3::new(side * 1.48, 0.65, 2.5 - zoom),
-            weight,
-        )
-    }) + rig.shake_offset
-        + tremor;
+    let boom = action.map_or(normal, |a| normal.lerp(a.boom(), weight)) + rig.shake_offset + tremor;
     let mut fraction = 1.;
     if !input.first_person
         && let Ok(world) = physics.single()
@@ -157,12 +184,17 @@ pub fn update_camera(
     let (ref mut view, ref mut projection) = *camera;
     let base_fov = if rig.inside { fov.0 + 6. } else { fov.0 };
     if let Projection::Perspective(ref mut persp) = **projection {
-        persp.fov = (base_fov + rig.fov_boost + rig.flight_fov - 10. * zoom)
+        persp.fov = (base_fov + rig.fov_boost + rig.flight_fov
+            - action.map_or(0., |a| a.kind.spec().zoom)
+                * zoom
+                * (1. - action.map_or(0., |a| a.clock.follow()) * 0.65))
             .max(20.)
             .to_radians();
     }
     let pos = if rig.inside {
-        eye + look * Vec3::new(side * 0.07, -0.04, -0.09) * zoom + rig.shake_offset * 0.45 + tremor
+        eye + action.map_or(Vec3::ZERO, Action::first_person_offset)
+            + rig.shake_offset * 0.45
+            + tremor
     } else {
         eye + boom * fraction
     };
@@ -178,7 +210,14 @@ pub fn update_camera(
     };
     let bank =
         Quat::from_rotation_z(motion.flight.bank_angle() * if rig.inside { 0.28 } else { 0.16 });
-    let rotation = action.map_or(base * bank, |a| base.slerp(aim(a.focus()), weight));
+    let rotation = action.map_or(base * bank, |a| {
+        let mut target = a.focus();
+        if rig.inside {
+            // Avoid turning through the victim during a point-blank blow.
+            target += a.forward * (0.85 - (target - pos).dot(a.forward)).max(0.);
+        }
+        base.slerp(aim(target), weight)
+    });
     **view = Transform::from_translation(pos).with_rotation(rotation);
     rig.eye = pos;
     rig.camera_rot = rotation;

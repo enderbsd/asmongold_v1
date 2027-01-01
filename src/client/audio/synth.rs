@@ -5,11 +5,13 @@ use bevy::{
     prelude::*,
     reflect::TypePath,
 };
+use combat::FinisherKind;
 use std::{sync::Arc, time::Duration};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Sfx {
     Strain,
+    Strike(FinisherKind),
     Grab,
     Rip,
     Release,
@@ -22,6 +24,7 @@ pub enum Sfx {
 #[derive(Resource)]
 pub struct Sounds {
     strain: Handle<Effect>,
+    strikes: [Handle<Effect>; 10],
     grab: Handle<Effect>,
     rip: Handle<Effect>,
     release: Handle<Effect>,
@@ -35,6 +38,7 @@ impl Sounds {
     pub fn handle(&self, sfx: Sfx) -> Handle<Effect> {
         match sfx {
             Sfx::Strain => self.strain.clone(),
+            Sfx::Strike(kind) => self.strikes[kind as usize].clone(),
             Sfx::Grab => self.grab.clone(),
             Sfx::Rip => self.rip.clone(),
             Sfx::Release => self.release.clone(),
@@ -103,8 +107,9 @@ fn synth(kind: Sfx, seed_start: u16) -> Arc<[f32]> {
             low += (noise - low) * 0.10;
             mid += (noise - mid) * 0.26;
             match kind {
+                Sfx::Strike(kind) => strike(kind, t, phase, low, mid),
                 Sfx::Strain => {
-                    let rise = (t / 0.42).min(1.);
+                    let rise = (t / 0.16).min(1.);
                     let env = (rise * std::f32::consts::PI).sin();
                     let creak = (phase * (66. + 125. * t) + 2. * (phase * 12.).sin()).sin();
                     (low * 0.65 + creak * 0.26) * env
@@ -155,6 +160,7 @@ fn synth(kind: Sfx, seed_start: u16) -> Arc<[f32]> {
 pub fn setup(mut commands: Commands, mut assets: ResMut<Assets<Effect>>) {
     commands.insert_resource(Sounds {
         strain: assets.add(Effect(synth(Sfx::Strain, 71))),
+        strikes: FinisherKind::ALL.map(|kind| assets.add(Effect(synth(Sfx::Strike(kind), 1439)))),
         grab: assets.add(Effect(synth(Sfx::Grab, 193))),
         rip: assets.add(Effect(synth(Sfx::Rip, 317))),
         release: assets.add(Effect(synth(Sfx::Release, 911))),
@@ -163,4 +169,25 @@ pub fn setup(mut commands: Commands, mut assets: ResMut<Assets<Effect>>) {
         boom: assets.add(Effect(synth(Sfx::Boom, 1607))),
         land: assets.add(Effect(synth(Sfx::Land, 1933))),
     });
+}
+
+fn strike(kind: FinisherKind, t: f32, phase: f32, low: f32, mid: f32) -> f32 {
+    // Body pitch, tail decay, amount of sharp transient, and secondary knock delay.
+    let (hz, decay, crack, delay): (f32, f32, f32, f32) = match kind {
+        FinisherKind::Uppercut => (87., 10., 0.74, 0.044),
+        FinisherKind::Spartan => (54., 7., 0.4, 0.085),
+        FinisherKind::Backhand => (143., 16., 1.2, 0.026),
+        FinisherKind::Headbutt => (102., 14., 1.1, 0.015),
+        FinisherKind::Hammer => (46., 6., 0.66, 0.103),
+        FinisherKind::Haymaker => (69., 9., 0.98, 0.038),
+        FinisherKind::Knee => (75., 13., 0.49, 0.062),
+        FinisherKind::Clothesline => (61., 8., 0.59, 0.074),
+        FinisherKind::DoublePalm => (51., 6., 0.95, 0.022),
+        FinisherKind::Executioner => (80., 10., 1.1, 0.067),
+    };
+    let knock = (phase * (hz + 190. * (-48. * t).exp())).sin();
+    let body = (0.76 * knock + low * 0.62) * (-decay * t).exp();
+    let echo = (t - delay).max(0.);
+    let tail = (echo * hz * 4.8).sin() * (-21. * echo).exp();
+    (body + mid * crack * (-37. * t).exp() + tail * 0.38).clamp(-0.98, 0.98)
 }
