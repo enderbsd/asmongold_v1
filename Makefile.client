@@ -4,7 +4,7 @@ client-build: ## build the native monster field
 
 # Avoid Vulkan's development validation layer in timing runs and normal play.
 # WGPU_VALIDATION=1 make client-run enables the full backend checks.
-client-run client-profile client-bench client-gallery client-gallery-shot: export WGPU_VALIDATION ?= 0
+client-run client-profile client-bench client-gallery client-gallery-shot client-city-shot: export WGPU_VALIDATION ?= 0
 
 client-run: client-build ## launch the standalone monster field
 	@"$(BUILD_ALL_BIN)/src/client/swarm"
@@ -27,4 +27,9 @@ client-gallery-shot: ## capture 4 fixed-camera 1080p gallery stills into OUT=dis
 	$(call bazel-build,//tests/check:gallery)
 	@SWARM_GALLERY_OUT="$(or $(OUT),dist/gallery)" "$(BUILD_ALL_BIN)/tests/check/gallery"
 
-.PHONY: client-build client-run client-profile client-bench client-gallery client-gallery-shot
+client-city-shot: ## capture 4 fixed 1080p Bryant Park views into OUT=dist/city
+	$(pinned)
+	$(call bazel-build,//tests/check:render)
+	@SWARM_CITY_OUT="$(or $(OUT),dist/city)" "$(BUILD_ALL_BIN)/tests/check/render"
+
+.PHONY: client-build client-run client-profile client-bench client-gallery client-gallery-shot client-city-shot

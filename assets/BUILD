@@ -1,1 +1,1 @@
-exports_files(["nyc.city"])
+exports_files(["nyc.city", "NYC-SOURCES.txt"])

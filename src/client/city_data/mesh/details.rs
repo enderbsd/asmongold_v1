@@ -305,6 +305,14 @@ fn trim(mesh: &mut ChunkMesh, b: &Building) {
             left: miter(b.ring[(i + n - 1) % n], start, end),
             right: miter(start, end, b.ring[(i + 2) % n]),
         };
+        if h > 7. && length > 2. {
+            edge.strip(mesh, [2.25, 0.11], [0., 0.11], PAVING, STYLE_STONE);
+            edge.strip(mesh, [2.25, 0.01], [2.25, 0.11], STONE, STYLE_STONE);
+        }
+        // Extrusion-based belts and pilasters can float off a surveyed setback.
+        if b.survey.is_some() {
+            continue;
+        }
         trim_cornice_and_belts(mesh, &edge, cornice_h, floor_h, length, rim_pair);
         if b.style <= 5 && length >= 7.5 && h >= 10.0 && (i + usize::from(b.style)) % 2 == 0 {
             awning(mesh, start, end, out_n, awning_color);
@@ -317,9 +325,94 @@ fn trim(mesh: &mut ChunkMesh, b: &Building) {
                 pilaster(mesh, start.lerp(end, 0.5), dir, out_n, y, rim_pair);
             }
         }
-        if h > 7. && length > 2. {
-            edge.strip(mesh, [2.25, 0.11], [0., 0.11], PAVING, STYLE_STONE);
-            edge.strip(mesh, [2.25, 0.01], [2.25, 0.11], STONE, STYLE_STONE);
+    }
+}
+
+// Anchor lobby details to the surveyed wall itself. Its ground edges follow
+// the same direction as the shader's horizontal texture coordinate.
+fn lobbies(mesh: &mut ChunkMesh, b: &Building, survey: &crate::Survey) {
+    let bay = super::survey::bay_width(b.style);
+    let center = (b.min + b.max) * 0.5;
+    let height = b.height_m / f32::from(survey.floors);
+    let finish = if b.style >= 6 {
+        ZINC
+    } else {
+        [0.62, 0.39, 0.16, 1.]
+    };
+    for face in &survey.faces {
+        let Some(i) = (0..3).find(|&i| face[i].y == 0. && face[(i + 1) % 3].y == 0.) else {
+            continue;
+        };
+        let to_ground = |p: Vec3| Vec2::new(p.x, p.z);
+        let start = to_ground(face[i]);
+        let end = to_ground(face[(i + 1) % 3]);
+        let length = start.distance(end);
+        if length < 4.0 * bay || face[(i + 2) % 3].y < height {
+            continue;
+        }
+        let dir = (end - start) / length;
+        let outward = dir.perp();
+        let edge = Edge {
+            start,
+            end,
+            left: outward,
+            right: outward,
+        };
+        edge.strip(mesh, [0.035, 0.10], [0.035, 0.42], GRILLE, STYLE_METAL_IRON);
+        edge.strip(
+            mesh,
+            [0.08, height - 0.30],
+            [0.08, height],
+            GRILLE,
+            STYLE_METAL_IRON,
+        );
+        edge.strip(
+            mesh,
+            [0.09, height - 0.08],
+            [0.09, height],
+            finish,
+            STYLE_METAL_ZINC,
+        );
+
+        let mid = (start + end) * 0.5;
+        let offset = (mid - center).dot(dir) / bay;
+        let entry = mid + dir * ((offset.floor() + 0.5 - offset) * bay);
+        let width = bay * 1.5;
+        let canopy = Edge {
+            start: entry - dir * width,
+            end: entry + dir * width,
+            left: outward,
+            right: outward,
+        };
+        let top = (height - 0.12).min(3.8);
+        let base = top - 0.32;
+        canopy.strip(mesh, [0., base], [1.95, base], GRILLE, STYLE_METAL_IRON);
+        canopy.strip(mesh, [1.95, base], [1.95, top], GRILLE, STYLE_METAL_IRON);
+        canopy.strip(
+            mesh,
+            [1.96, base],
+            [1.96, base + 0.065],
+            finish,
+            STYLE_METAL_ZINC,
+        );
+        canopy.strip(mesh, [1.95, top], [0., top], ZINC, STYLE_METAL_ZINC);
+        for sign in [-1., 1.] {
+            let jamb = entry + dir * sign * width;
+            pilaster(
+                mesh,
+                jamb,
+                dir,
+                outward,
+                [0.1, base],
+                (finish, STYLE_METAL_ZINC),
+            );
+            let side = Edge {
+                start: jamb + outward * (0.975 + sign * 0.975),
+                end: jamb + outward * (0.975 - sign * 0.975),
+                left: dir * sign,
+                right: dir * sign,
+            };
+            side.strip(mesh, [0., base], [0., top], GRILLE, STYLE_METAL_IRON);
         }
     }
 }
@@ -440,7 +533,11 @@ pub fn build_detail_mesh(chunk: &CityChunk) -> ChunkMesh {
     for building in &chunk.buildings {
         if building.ring.len() >= 3 {
             trim(&mut mesh, building);
-            plant(&mut mesh, building);
+            if let Some(survey) = &building.survey {
+                lobbies(&mut mesh, building, survey);
+            } else {
+                plant(&mut mesh, building);
+            }
         }
     }
     mesh

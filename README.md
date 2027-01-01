@@ -61,6 +61,32 @@ City blocks stream in as you move. Distant towers use their actual footprints,
 then swap to detailed facades as you approach. Curbs, trim and rooftop equipment
 in the nearest nine chunks are visual details. Collision uses the building shells.
 
+### Bryant Park survey
+
+The checked-in `assets/nyc.city` includes 115 buildings from two NYC 3D
+tiles. The game runs offline. Run `make city-bake` to rebuild the map.
+The first bake downloads the city's live footprint, borough and park data
+and two pinned, checksum-verified tiles to `.cache/nyc`. Keep that cache
+to repeat a bake against the same city records.
+
+The Rust baker projects the 2014 survey into local metres and joins it
+to newer footprints by NYC Building Identification Number (BIN). It rejects
+matches with over 4 m of bounding-box drift or a height difference above
+the larger of 5 m and 12%. It aligns accepted shells by translation and
+grounds them on the flat level. The five buildings from 47 West 42nd Street
+to 500 Fifth Avenue are required. Elsewhere the city still uses footprint
+extrusions. Bevy renders each surveyed shell at both distances and uses it
+for Rapier collision. Spawn and camera queries use the footprint rings.
+
+`assets/bryant.json` holds a December 2026 snapshot for the 132 shared BINs.
+It combines GeoRocket's PLUTO 20v5 lot attributes from areas 12 and 13,
+the latest informative DOB exterior wall filing per BIN and LPC primary
+material and design records. The baker checks floor heights and skips
+multi-building lot counts except for the tower at 1114 Avenue of the Americas.
+In this bake 101 shells use lot floor counts and 81 use material records.
+Slang generates the window layouts and surface finishes. Canopies and
+entrance frames are also procedural. See [data credits](assets/NYC-SOURCES.txt).
+
 ## Development
 
 - `make check` runs rustfmt, Clippy and all tests, including the headless arena.
@@ -68,6 +94,8 @@ in the nearest nine chunks are visual details. Collision uses the building shell
 - `make client-build` builds the native Linux game.
 - `WGPU_VALIDATION=1 make client-run` enables graphics API validation for debugging.
 - `make client-profile` runs the game with frame and render pass timings in the log.
+- `make client-city-shot OUT=dist/city` captures four 1080p PPM images from
+  fixed cameras at the park, street, Fifth Avenue and skyline.
 - `make client-bench` renders park and skyline views at 1920×1080 on the selected
   GPU without a window, HUD or vsync. Each view gets 120 warmup frames followed
   by 180 timed frames, including simulation. The log names the graphics adapter.

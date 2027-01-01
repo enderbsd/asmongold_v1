@@ -137,7 +137,7 @@ fn setup_city(
     commands.insert_resource(mats);
 }
 
-// UV1.x values 0..7 are facade styles. The remaining values match city.slang.
+// UV1.x uses 0..7 for extrusions, 16..23 for surveyed facades and 8..15 for surfaces.
 enum Surface {
     Roof = 8,
     Asphalt = 9,

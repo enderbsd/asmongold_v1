@@ -122,6 +122,8 @@ export Finish citySurface(float2 uv, float2 info, float3 tint, float3 world,
 {
     Finish s = {tint, 0.88, 0.0, 0.45, float3(0.0), normal};
     uint style = uint(round(info.x));
+    bool surveyed = style >= 16u;
+    if (surveyed) style -= 16u;
     if (style == 11u)
     {
         // Crossing wave trains on Hudson / East River. Fade short waves below Nyquist.
@@ -273,20 +275,30 @@ export Finish citySurface(float2 uv, float2 info, float3 tint, float3 world,
     float near = 1.0 - smoothstep(0.14, 0.65, max(aa.x, aa.y));
     float crisp = 1.0 - smoothstep(0.05, 0.32, max(aa.x, aa.y));
 
-    bool storefront = cell.y == 0u;
+    bool storefront = cell.y == 0u && world.y < 6.0;
     bool curtain = style >= 6u;
     bool brick = style <= 1u;
     bool limestone = style == 2u || style == 3u;
     bool granite = style == 4u || style == 5u;
+    bool deco = surveyed && style == 3u;
+    bool ribbon = surveyed && style == 7u;
     float2 opening = curtain ? float2(0.478, 0.436) :
                      (brick ? float2(0.258, 0.318) :
                      (limestone ? float2(0.315, 0.368) : float2(0.438, 0.295)));
+    if (deco) opening = float2(0.307, 0.316);
+    if (ribbon) opening = float2(0.485, 0.345);
+    if (surveyed && style == 2u) opening = float2(0.275, 0.340);
     if (storefront) opening = float2(0.445, 0.43);
 
     float pane = band(d.x, opening.x, aa.x) * band(d.y, opening.y, aa.y);
     float frame = band(d.x, opening.x + 0.024, aa.x) * band(d.y, opening.y + 0.023, aa.y);
     float vMullion = band(d.x, 0.011, aa.x);
     float hTransom = band(abs(q.y - 0.16), 0.011, aa.y);
+    if (surveyed && curtain && !storefront)
+    {
+        vMullion = 0.0;
+        hTransom = 0.0;
+    }
     float mullion = saturate(vMullion + hTransom);
     float glazing = saturate(pane - mullion);
     float trim = saturate(frame - glazing);
@@ -326,6 +338,18 @@ export Finish citySurface(float2 uv, float2 info, float3 tint, float3 world,
         masonrySlope += float2(sign(seam.x) * smoothstep(0.45, 0.495, as.x),
                                sign(seam.y) * smoothstep(0.45, 0.495, as.y)) * (-0.20 * stoneVis);
         spandrelRough = 0.80;
+        if (deco && !storefront)
+        {
+            // Recessed bronze spandrels between the continuous limestone piers.
+            float recess = band(d.x, 0.34, aa.x);
+            float bevel = band(abs(d.x - 0.36), 0.022, aa.x) * crisp;
+            float flute = band(abs(d.x - 0.435), 0.015, aa.x) * crisp;
+            masonry = lerp(masonry, float3(0.095, 0.078, 0.062), recess);
+            masonry *= 1.0 - 0.26 * flute;
+            masonrySlope.x -= sign(q.x) * (0.55 * bevel + 0.21 * flute);
+            spandrelMetal = 0.78 * recess;
+            spandrelRough = lerp(0.8, 0.37, recess);
+        }
     }
     else if (granite)
     {
@@ -346,6 +370,13 @@ export Finish citySurface(float2 uv, float2 info, float3 tint, float3 world,
         // Modern curtain-wall spandrel bands: brushed anodized aluminum / stainless architectural cladding.
         float brush = (field(float2(uv.x * 4.0, uv.y * 46.0)) - 0.5) * crisp;
         float3 alloy = (style == 7u) ? float3(0.70, 0.74, 0.78) : float3(0.52, 0.58, 0.64);
+        if (ribbon && !storefront)
+        {
+            // Dark continuous floor bands with a fine projecting metal lip.
+            float lip = band(abs(q.y + 0.407), 0.014, aa.y) * crisp;
+            alloy = lerp(float3(0.155, 0.174, 0.19), alloy, lip);
+            masonrySlope.y += 0.38 * lip;
+        }
         masonry = alloy * (0.94 + 0.08 * brush);
         masonrySlope += float2(0.0, brush * 0.05);
         spandrelMetal = 0.88;
@@ -374,6 +405,7 @@ export Finish citySurface(float2 uv, float2 info, float3 tint, float3 world,
     float3 frameMetalColor = curtain
         ? ((style == 7u) ? float3(0.72, 0.75, 0.79) : float3(0.60, 0.65, 0.70))
         : (limestone ? float3(0.42, 0.31, 0.19) : float3(0.26, 0.28, 0.31));
+    if (surveyed && storefront && limestone) frameMetalColor = float3(0.70, 0.47, 0.20);
     float frameMetalness = curtain ? 0.96 : (limestone ? 0.92 : 0.88);
     float frameRoughness = (curtain ? 0.21 : 0.28) + 0.07 * variation.x;
     float3 wall = lerp(masonry, frameMetalColor, trim);

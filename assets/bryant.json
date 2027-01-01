@@ -1,0 +1,740 @@
+{
+  "1016034": {
+    "numbldgs": 1,
+    "numfloors": 23,
+    "wall": "MASONRY; TERRA COTTA",
+    "date": "2023-03-01"
+  },
+  "1016035": {
+    "numbldgs": 1,
+    "numfloors": 16,
+    "wall": "MASONRY; CAST IRON; TERRA COTTA; OTHER",
+    "date": "2024-03-09"
+  },
+  "1016057": {
+    "numbldgs": 1,
+    "numfloors": 11,
+    "wall": "MASONRY; NATURAL STONE",
+    "date": "2024-07-26"
+  },
+  "1016058": {
+    "numbldgs": 1,
+    "numfloors": 16,
+    "wall": "MASONRY; TERRA COTTA; NATURAL STONE",
+    "date": "2024-02-05"
+  },
+  "1016059": {
+    "numbldgs": 1,
+    "numfloors": 16,
+    "wall": "MASONRY; TERRA COTTA; NATURAL STONE",
+    "date": "2024-02-20"
+  },
+  "1016060": {
+    "numbldgs": 1,
+    "numfloors": 10,
+    "landmark": "Brick",
+    "design": "Beaux-Arts",
+    "wall": "MASONRY; TERRA COTTA; NATURAL STONE",
+    "date": "2022-04-01"
+  },
+  "1022565": {
+    "numbldgs": 1,
+    "numfloors": 35,
+    "wall": "MASONRY; TERRA COTTA; OTHER",
+    "date": "2023-05-12"
+  },
+  "1022566": {
+    "numbldgs": 1,
+    "numfloors": 12,
+    "wall": "MASONRY; NATURAL STONE; GLASS",
+    "date": "2024-02-20"
+  },
+  "1022577": {
+    "numbldgs": 1,
+    "numfloors": 29,
+    "landmark": "Steel Frame",
+    "design": "neo-Gothic",
+    "wall": "MASONRY; TERRA COTTA; STUCCO/EIFS; SHEET METAL",
+    "date": "2023-04-12"
+  },
+  "1022578": {
+    "numbldgs": 1,
+    "numfloors": 37,
+    "wall": "CAST STONE; GLASS; MASONRY; STUCCO/EIFS",
+    "date": "2022-06-23"
+  },
+  "1022610": {
+    "numbldgs": 1,
+    "numfloors": 33,
+    "wall": "GLASS; MASONRY; METAL; NATURAL STONE",
+    "date": "2026-06-15"
+  },
+  "1022611": {
+    "numbldgs": 1,
+    "numfloors": 6
+  },
+  "1022612": {
+    "numbldgs": 1,
+    "numfloors": 7,
+    "wall": "MASONRY",
+    "date": "2021-12-14"
+  },
+  "1022613": {
+    "numbldgs": 1,
+    "numfloors": 13,
+    "wall": "MASONRY; OTHER; NATURAL STONE",
+    "date": "2022-02-18"
+  },
+  "1022614": {
+    "numbldgs": 1,
+    "numfloors": 5
+  },
+  "1022615": {
+    "numbldgs": 1,
+    "numfloors": 7,
+    "landmark": "Flemish-Bond Brick",
+    "design": "neo-Federal"
+  },
+  "1022616": {
+    "numbldgs": 1,
+    "numfloors": 16,
+    "wall": "MASONRY; TERRA COTTA",
+    "date": "2026-10-09"
+  },
+  "1022617": {
+    "numbldgs": 1,
+    "numfloors": 10,
+    "landmark": "Brick",
+    "design": "Colonial Revival",
+    "wall": "MASONRY; METAL; NATURAL STONE; TERRA COTTA",
+    "date": "2025-02-04"
+  },
+  "1022619": {
+    "numbldgs": 1,
+    "numfloors": 3
+  },
+  "1022620": {
+    "numbldgs": 1,
+    "numfloors": 10,
+    "wall": "MASONRY; OTHER; TERRA COTTA",
+    "date": "2026-12-08"
+  },
+  "1022621": {
+    "numbldgs": 1,
+    "numfloors": 4
+  },
+  "1022622": {
+    "numbldgs": 1,
+    "numfloors": 13,
+    "wall": "MASONRY; CAST STONE",
+    "date": "2026-11-25"
+  },
+  "1022623": {
+    "numbldgs": 1,
+    "numfloors": 5
+  },
+  "1022624": {
+    "numbldgs": 1,
+    "numfloors": 4
+  },
+  "1022628": {
+    "numbldgs": 1,
+    "numfloors": 21,
+    "wall": "GLASS; NATURAL STONE",
+    "date": "2025-10-21"
+  },
+  "1022629": {
+    "numbldgs": 1,
+    "numfloors": 13,
+    "landmark": "Brick",
+    "design": "Romanesque",
+    "wall": "MASONRY; TERRA COTTA",
+    "date": "2021-05-20"
+  },
+  "1022630": {
+    "numbldgs": 1,
+    "numfloors": 4,
+    "landmark": "Flemish-Bond Brick",
+    "design": "neo-Georgian"
+  },
+  "1022631": {
+    "numbldgs": 1,
+    "numfloors": 40,
+    "wall": "GLASS; METAL; NATURAL STONE",
+    "date": "2023-07-14"
+  },
+  "1022632": {
+    "numbldgs": 1,
+    "numfloors": 8,
+    "wall": "MASONRY; STUCCO/EIFS; NATURAL STONE",
+    "date": "2024-02-21"
+  },
+  "1022633": {
+    "numbldgs": 1,
+    "numfloors": 6,
+    "landmark": "Limestone",
+    "design": "Beaux-Arts"
+  },
+  "1022634": {
+    "numbldgs": 1,
+    "numfloors": 12,
+    "wall": "MASONRY; TERRA COTTA",
+    "date": "2026-12-07"
+  },
+  "1022637": {
+    "numbldgs": 1,
+    "numfloors": 16,
+    "wall": "SHEET METAL; MASONRY; NATURAL STONE",
+    "date": "2023-02-16"
+  },
+  "1022638": {
+    "numbldgs": 1,
+    "numfloors": 3
+  },
+  "1022639": {
+    "numbldgs": 1,
+    "numfloors": 6,
+    "wall": "MASONRY",
+    "date": "2026-06-08"
+  },
+  "1022640": {
+    "numbldgs": 1,
+    "numfloors": 12,
+    "wall": "OTHER; MASONRY; NATURAL STONE",
+    "date": "2023-01-26"
+  },
+  "1022641": {
+    "numbldgs": 1,
+    "numfloors": 12,
+    "wall": "MASONRY; TERRA COTTA",
+    "date": "2024-02-19"
+  },
+  "1022645": {
+    "numbldgs": 1,
+    "numfloors": 17,
+    "wall": "CAST STONE; MASONRY; NATURAL STONE; STUCCO/EIFS; TERRA COTTA",
+    "date": "2025-08-11"
+  },
+  "1022646": {
+    "numbldgs": 1,
+    "numfloors": 5
+  },
+  "1022647": {
+    "numbldgs": 1,
+    "numfloors": 5
+  },
+  "1022648": {
+    "numbldgs": 1,
+    "numfloors": 5
+  },
+  "1022649": {
+    "numbldgs": 1,
+    "numfloors": 5
+  },
+  "1022650": {
+    "numbldgs": 1,
+    "numfloors": 5
+  },
+  "1022651": {
+    "numbldgs": 1,
+    "numfloors": 7,
+    "wall": "TERRA COTTA; MASONRY; OTHER",
+    "date": "2023-02-21"
+  },
+  "1022653": {
+    "numbldgs": 1,
+    "numfloors": 4
+  },
+  "1022657": {
+    "numbldgs": 1,
+    "numfloors": 5
+  },
+  "1022658": {
+    "numbldgs": 1,
+    "numfloors": 5
+  },
+  "1022659": {
+    "numbldgs": 1,
+    "numfloors": 5
+  },
+  "1022665": {
+    "numbldgs": 1,
+    "numfloors": 5.5,
+    "landmark": "Limestone",
+    "design": "French Gothic"
+  },
+  "1022666": {
+    "numbldgs": 1,
+    "numfloors": 9,
+    "wall": "MASONRY",
+    "date": "2021-07-29"
+  },
+  "1022667": {
+    "numbldgs": 1,
+    "numfloors": 25,
+    "wall": "MASONRY; METAL; NATURAL STONE",
+    "date": "2022-09-28"
+  },
+  "1022668": {
+    "numbldgs": 1,
+    "numfloors": 7,
+    "wall": "NATURAL STONE; MASONRY",
+    "date": "2023-05-05"
+  },
+  "1022675": {
+    "numbldgs": 1,
+    "numfloors": 4
+  },
+  "1034194": {
+    "numbldgs": 5,
+    "numfloors": 3.5,
+    "landmark": "Marble",
+    "design": "Beaux-Arts"
+  },
+  "1034195": {
+    "numbldgs": 1,
+    "numfloors": 15,
+    "wall": "GLASS; METAL",
+    "date": "2026-12-03"
+  },
+  "1034196": {
+    "numbldgs": 2,
+    "numfloors": 47,
+    "wall": "GLASS; METAL; NATURAL STONE",
+    "date": "2026-08-24"
+  },
+  "1034197": {
+    "numbldgs": 1,
+    "numfloors": 17,
+    "wall": "MASONRY; TERRA COTTA; NATURAL STONE",
+    "date": "2022-12-19"
+  },
+  "1034198": {
+    "numbldgs": 1,
+    "numfloors": 33,
+    "wall": "MASONRY; NATURAL STONE",
+    "date": "2026-08-11"
+  },
+  "1034199": {
+    "numbldgs": 1,
+    "numfloors": 58,
+    "landmark": "Limestone",
+    "design": "Art Deco",
+    "wall": "MASONRY; METAL; NATURAL STONE; TERRA COTTA",
+    "date": "2026-12-09"
+  },
+  "1034200": {
+    "numbldgs": 1,
+    "numfloors": 5,
+    "landmark": "Glass",
+    "design": "International Style"
+  },
+  "1034201": {
+    "numbldgs": 1,
+    "numfloors": 7,
+    "wall": "MASONRY; OTHER",
+    "date": "2024-01-10"
+  },
+  "1034202": {
+    "numbldgs": 1,
+    "numfloors": 21,
+    "wall": "MASONRY; GLASS",
+    "date": "2026-09-14"
+  },
+  "1034203": {
+    "numbldgs": 1,
+    "numfloors": 13,
+    "wall": "CAST STONE; GLASS; MASONRY; METAL; NATURAL STONE; STUCCO/EIFS; TERRA COTTA",
+    "date": "2025-06-05"
+  },
+  "1034204": {
+    "numbldgs": 1,
+    "numfloors": 4,
+    "landmark": "Limestone",
+    "design": "Classic Eclectic"
+  },
+  "1034205": {
+    "numbldgs": 1,
+    "numfloors": 14,
+    "wall": "CONCRETE; MASONRY; TERRA COTTA; NATURAL STONE",
+    "date": "2022-02-15"
+  },
+  "1034206": {
+    "numbldgs": 1,
+    "numfloors": 20,
+    "wall": "MASONRY; NATURAL STONE",
+    "date": "2023-01-12"
+  },
+  "1034207": {
+    "numbldgs": 1,
+    "numfloors": 9,
+    "wall": "OTHER; MASONRY",
+    "date": "2017-01-24"
+  },
+  "1034208": {
+    "numbldgs": 1,
+    "numfloors": 5,
+    "landmark": "Stone",
+    "design": "Italian Renaissance"
+  },
+  "1034212": {
+    "numbldgs": 1,
+    "numfloors": 23,
+    "wall": "MASONRY; NATURAL STONE",
+    "date": "2024-03-05"
+  },
+  "1034213": {
+    "numbldgs": 1,
+    "numfloors": 12,
+    "landmark": "Red Brick",
+    "design": "Beaux-Arts",
+    "wall": "MASONRY; TERRA COTTA",
+    "date": "2022-04-08"
+  },
+  "1034214": {
+    "numbldgs": 1,
+    "numfloors": 7,
+    "landmark": "Limestone",
+    "design": "Beaux-Arts",
+    "wall": "MASONRY; CAST IRON; NATURAL STONE; TERRA COTTA",
+    "date": "2026-04-30"
+  },
+  "1034215": {
+    "numbldgs": 1,
+    "numfloors": 14,
+    "landmark": "Rusticated Limestone",
+    "design": "Beaux-Arts",
+    "wall": "NATURAL STONE; MASONRY; TERRA COTTA",
+    "date": "2026-12-02"
+  },
+  "1034216": {
+    "numbldgs": 1,
+    "numfloors": 4
+  },
+  "1034217": {
+    "numbldgs": 1,
+    "numfloors": 20,
+    "wall": "MASONRY; STUCCO/EIFS; OTHER",
+    "date": "2022-03-25"
+  },
+  "1034218": {
+    "numbldgs": 1,
+    "numfloors": 8,
+    "wall": "OTHER; MASONRY",
+    "date": "2013-06-21"
+  },
+  "1034225": {
+    "numbldgs": 1,
+    "numfloors": 12,
+    "wall": "MASONRY; TERRA COTTA",
+    "date": "2023-02-17"
+  },
+  "1034227": {
+    "numbldgs": 1,
+    "numfloors": 26,
+    "wall": "MASONRY; NATURAL STONE",
+    "date": "2025-10-27"
+  },
+  "1034228": {
+    "numbldgs": 1,
+    "numfloors": 16,
+    "wall": "MASONRY; TERRA COTTA",
+    "date": "2026-12-02"
+  },
+  "1034240": {
+    "numbldgs": 1,
+    "numfloors": 9,
+    "wall": "MASONRY; SHEET METAL; NATURAL STONE",
+    "date": "2025-04-11"
+  },
+  "1034246": {
+    "numbldgs": 1,
+    "numfloors": 3
+  },
+  "1034247": {
+    "numbldgs": 1,
+    "numfloors": 6
+  },
+  "1034248": {
+    "numbldgs": 1,
+    "numfloors": 10,
+    "wall": "MASONRY; STUCCO/EIFS; NATURAL STONE",
+    "date": "2019-05-21"
+  },
+  "1034249": {
+    "numbldgs": 1,
+    "numfloors": 21,
+    "wall": "CONCRETE; MASONRY; STUCCO/EIFS",
+    "date": "2024-09-24"
+  },
+  "1034250": {
+    "numbldgs": 1,
+    "numfloors": 16,
+    "wall": "MASONRY; TERRA COTTA",
+    "date": "2024-07-19"
+  },
+  "1034251": {
+    "numbldgs": 1,
+    "numfloors": 6
+  },
+  "1034252": {
+    "numbldgs": 1,
+    "numfloors": 7,
+    "wall": "NATURAL STONE; MASONRY; STUCCO/EIFS",
+    "date": "2024-07-31"
+  },
+  "1034253": {
+    "numbldgs": 1,
+    "numfloors": 5
+  },
+  "1034254": {
+    "numbldgs": 1,
+    "numfloors": 16,
+    "wall": "TERRA COTTA; MASONRY",
+    "date": "2015-07-15"
+  },
+  "1034256": {
+    "numbldgs": 1,
+    "numfloors": 12,
+    "wall": "MASONRY; TERRA COTTA; METAL",
+    "date": "2023-10-16"
+  },
+  "1034257": {
+    "numbldgs": 1,
+    "numfloors": 5
+  },
+  "1034258": {
+    "numbldgs": 1,
+    "numfloors": 5
+  },
+  "1034259": {
+    "numbldgs": 1,
+    "numfloors": 5
+  },
+  "1035340": {
+    "numbldgs": 1,
+    "numfloors": 6
+  },
+  "1035341": {
+    "numbldgs": 1,
+    "numfloors": 6
+  },
+  "1035342": {
+    "numbldgs": 1,
+    "numfloors": 21,
+    "wall": "MASONRY; NATURAL STONE",
+    "date": "2022-02-18"
+  },
+  "1035344": {
+    "numbldgs": 1,
+    "numfloors": 28,
+    "wall": "GLASS; SHEET METAL",
+    "date": "2023-11-21"
+  },
+  "1035346": {
+    "numbldgs": 1,
+    "numfloors": 15,
+    "wall": "MASONRY; OTHER; NATURAL STONE",
+    "date": "2024-10-22"
+  },
+  "1035347": {
+    "numbldgs": 1,
+    "numfloors": 27,
+    "wall": "MASONRY; CONCRETE; GLASS; OTHER; NATURAL STONE",
+    "date": "2023-02-16"
+  },
+  "1035348": {
+    "numbldgs": 1,
+    "numfloors": 40,
+    "wall": "GLASS; METAL",
+    "date": "2022-03-31"
+  },
+  "1035353": {
+    "numbldgs": 1,
+    "numfloors": 17,
+    "wall": "MASONRY; NATURAL STONE; TERRA COTTA",
+    "date": "2025-03-12"
+  },
+  "1035354": {
+    "numbldgs": 1,
+    "numfloors": 12,
+    "wall": "MASONRY; TERRA COTTA; STUCCO/EIFS; SHEET METAL; OTHER",
+    "date": "2026-10-21"
+  },
+  "1035355": {
+    "numbldgs": 1,
+    "numfloors": 37,
+    "wall": "MASONRY; TERRA COTTA",
+    "date": "2023-06-26"
+  },
+  "1035356": {
+    "numbldgs": 1,
+    "numfloors": 7,
+    "wall": "MASONRY; NATURAL STONE; OTHER",
+    "date": "2025-12-15"
+  },
+  "1035357": {
+    "numbldgs": 1,
+    "numfloors": 22,
+    "wall": "GLASS; MASONRY; NATURAL STONE; OTHER",
+    "date": "2023-02-21"
+  },
+  "1035361": {
+    "numbldgs": 1,
+    "numfloors": 5
+  },
+  "1035362": {
+    "numbldgs": 1,
+    "numfloors": 7,
+    "wall": "MASONRY; NATURAL STONE; TERRA COTTA",
+    "date": "2024-01-24"
+  },
+  "1035363": {
+    "numbldgs": 1,
+    "numfloors": 8,
+    "wall": "MASONRY; NATURAL STONE",
+    "date": "2024-06-11"
+  },
+  "1035364": {
+    "numbldgs": 1,
+    "numfloors": 14,
+    "wall": "CAST STONE; MASONRY; NATURAL STONE",
+    "date": "2022-10-21"
+  },
+  "1035365": {
+    "numbldgs": 1,
+    "numfloors": 19,
+    "wall": "GLASS; METAL; MASONRY",
+    "date": "2022-02-16"
+  },
+  "1035366": {
+    "numbldgs": 1,
+    "numfloors": 36,
+    "wall": "MASONRY; TERRA COTTA; NATURAL STONE",
+    "date": "2023-10-10"
+  },
+  "1035367": {
+    "numbldgs": 1,
+    "numfloors": 6
+  },
+  "1035368": {
+    "numbldgs": 1,
+    "numfloors": 22,
+    "wall": "METAL",
+    "date": "2022-02-18"
+  },
+  "1035380": {
+    "numbldgs": 1,
+    "numfloors": 13,
+    "wall": "MASONRY; TERRA COTTA; NATURAL STONE",
+    "date": "2023-03-28"
+  },
+  "1069581": {
+    "wall": "MASONRY; CONCRETE; OTHER; NATURAL STONE",
+    "date": "2024-10-02"
+  },
+  "1069583": {
+    "numbldgs": 1,
+    "numfloors": 4,
+    "landmark": "Rock-faced Stone",
+    "design": "Romanesque Revival"
+  },
+  "1076172": {
+    "numbldgs": 3,
+    "numfloors": 48,
+    "landmark": "Limestone",
+    "design": "Beaux-Arts"
+  },
+  "1076173": {
+    "numbldgs": 1,
+    "numfloors": 47,
+    "wall": "GLASS; NATURAL STONE; METAL",
+    "date": "2023-02-21"
+  },
+  "1076256": {
+    "numbldgs": 1,
+    "numfloors": 4,
+    "landmark": "Limestone",
+    "design": "Transitional Picturesque / neo-Georgian"
+  },
+  "1076258": {
+    "numbldgs": 1,
+    "numfloors": 20,
+    "wall": "MASONRY; NATURAL STONE; METAL; GLASS",
+    "date": "2022-05-09"
+  },
+  "1076266": {
+    "numbldgs": 1,
+    "numfloors": 33,
+    "wall": "MASONRY; NATURAL STONE; GLASS; METAL",
+    "date": "2026-03-23"
+  },
+  "1076844": {
+    "numbldgs": 1,
+    "numfloors": 42,
+    "wall": "METAL; OTHER",
+    "date": "2022-07-15"
+  },
+  "1080823": {
+    "numbldgs": 1,
+    "numfloors": 16
+  },
+  "1080824": {
+    "numbldgs": 2,
+    "numfloors": 44,
+    "wall": "GLASS; MASONRY; OTHER",
+    "date": "2021-10-18"
+  },
+  "1082694": {
+    "numbldgs": 1,
+    "numfloors": 5
+  },
+  "1082895": {
+    "numbldgs": 1,
+    "numfloors": 22,
+    "wall": "GLASS; NATURAL STONE",
+    "date": "2026-10-29"
+  },
+  "1083716": {
+    "numbldgs": 1,
+    "numfloors": 25
+  },
+  "1083717": {
+    "numbldgs": 2,
+    "numfloors": 42,
+    "wall": "GLASS; MASONRY; NATURAL STONE",
+    "date": "2026-03-19"
+  },
+  "1083858": {
+    "numbldgs": 1,
+    "numfloors": 12,
+    "wall": "GLASS; SHEET METAL; MASONRY; STUCCO/EIFS",
+    "date": "2026-12-01"
+  },
+  "1085016": {
+    "numbldgs": 3,
+    "numfloors": 48,
+    "wall": "CAST STONE; GLASS",
+    "date": "2025-09-17"
+  },
+  "1085017": {
+    "numbldgs": 3,
+    "numfloors": 48
+  },
+  "1088173": {
+    "numbldgs": 1,
+    "numfloors": 7,
+    "wall": "MASONRY; STUCCO/EIFS; NATURAL STONE",
+    "date": "2018-09-08"
+  },
+  "1088833": {
+    "numbldgs": 1,
+    "numfloors": 29,
+    "wall": "GLASS; METAL",
+    "date": "2026-12-10"
+  },
+  "1089022": {
+    "numbldgs": 1,
+    "numfloors": 15
+  }
+}

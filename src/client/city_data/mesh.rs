@@ -1,6 +1,7 @@
 //! Ear-clipping triangulation, Douglas-Peucker simplification, and merged chunk mesh generation.
 
 mod details;
+mod survey;
 pub use details::build_detail_mesh;
 
 use crate::{Building, CityChunk};
@@ -537,6 +538,10 @@ fn box_top(
 pub fn build_chunk_meshes(chunk: &CityChunk) -> ChunkMeshes {
     let mut out = ChunkMeshes::default();
     for (idx, building) in chunk.buildings.iter().enumerate() {
+        if let Some(shell) = &building.survey {
+            survey::append(building, shell, &mut out);
+            continue;
+        }
         let seed = idx
             ^ (usize::from(chunk.cx.unsigned_abs()) << 12)
             ^ (usize::from(chunk.cz.unsigned_abs()) << 20);
@@ -581,6 +586,10 @@ pub fn build_skyline_mesh(chunk: &CityChunk) -> ChunkMesh {
         }
         let [r, g, blue] = style_color(b.style, i);
         let tint = [r * 0.32, g * 0.36, blue * 0.41, 1.0];
+        if let Some(shell) = &b.survey {
+            survey::skyline(shell, tint, &mut sky);
+            continue;
+        }
         let base = u32::try_from(sky.positions.len()).expect("chunk fits u32");
         for &p in &b.ring {
             sky.push_vertex([p.x, b.height_m, p.y], [0., 1., 0.], [0.; 2], tint);

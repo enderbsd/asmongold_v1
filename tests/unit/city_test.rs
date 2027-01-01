@@ -197,3 +197,101 @@ fn close_detail_has_outward_faces_and_rooftop_equipment() {
         }
     }
 }
+
+#[test]
+fn bryant_park_survey_matches_42nd_street_and_preserves_setbacks() {
+    let map = CityMap::decode(NYC_BYTES).expect("baked city");
+    let mut by_bin = std::collections::BTreeMap::new();
+    for building in map.chunks.iter().flat_map(|chunk| &chunk.buildings) {
+        let Some(survey) = &building.survey else {
+            continue;
+        };
+        assert!(by_bin.insert(survey.bin, building).is_none());
+        let mut low = Vec3::splat(f32::INFINITY);
+        let mut high = Vec3::splat(f32::NEG_INFINITY);
+        let mut volume = 0.;
+        let center = (building.min + building.max) * 0.5;
+        let origin = Vec3::new(center.x, 0., center.y);
+        for &[a, b, c] in &survey.faces {
+            let normal = (b - a).cross(c - a);
+            assert!(normal.is_finite() && normal.length_squared() > 1e-8);
+            volume += (a - origin).dot(normal) / 6.;
+            low = low.min(a).min(b).min(c);
+            high = high.max(a).max(b).max(c);
+        }
+        assert!(volume > 0., "inward winding for {}", survey.bin);
+        assert!(low.y.abs() < 0.001);
+        assert!((high.y - building.height_m).abs() < 0.06);
+        let mid = (low + high) * 0.5;
+        assert!(Vec2::new(mid.x, mid.z).distance(center) < 0.08);
+    }
+    assert!(by_bin.len() >= 100);
+    for (bin, style, floors, height, x, z) in [
+        (1_034_195, 6, 15, 62.2, -21., -143.),
+        (1_034_196, 7, 47, 195.5, 44., -122.),
+        (1_034_197, 2, 17, 89.4, 87., -100.),
+        (1_034_198, 2, 33, 114.8, 117., -80.),
+        (1_034_199, 3, 58, 215.0, 169., -37.),
+    ] {
+        let b = by_bin[&bin];
+        assert_eq!(b.style, style);
+        assert_eq!(b.survey.as_ref().unwrap().floors, floors);
+        assert!((b.height_m - height).abs() < 0.2);
+        assert!(((b.min + b.max) * 0.5).distance(Vec2::new(x, z)) < 2.);
+    }
+    let tower = by_bin[&1_034_199];
+    let chunk = CityChunk {
+        cx: 0,
+        cz: -1,
+        buildings: vec![tower.clone()],
+    };
+    let sky = city_data::build_skyline_mesh(&chunk);
+    let near = build_chunk_meshes(&chunk);
+    assert_eq!(near.walls.positions.len(), near.wall_parameters.len());
+    assert_eq!(near.roofs.positions.len(), near.roofs.styles.len());
+    assert!(
+        near.wall_parameters
+            .iter()
+            .all(|param| (param[0] - 19.).abs() < 0.01)
+    );
+    for (p, uv) in near.walls.positions.iter().zip(&near.walls.uvs) {
+        assert!((uv[1] - p[1] * 58. / tower.height_m).abs() < 0.001);
+    }
+    let survey = tower.survey.as_ref().unwrap();
+    assert_eq!(sky.indices.len(), survey.faces.len() * 3);
+    assert_eq!(
+        near.walls.indices.len() + near.roofs.indices.len(),
+        sky.indices.len()
+    );
+    let mut roofs: Vec<_> = near.roofs.positions.iter().map(|p| p[1]).collect();
+    roofs.sort_by(f32::total_cmp);
+    roofs.dedup_by(|a, b| (*a - *b).abs() < 0.5);
+    assert!(roofs.len() >= 12, "500 Fifth Avenue lost its stepped roof");
+}
+
+#[test]
+fn survey_round_trip_preserves_triangle_coordinates_and_rejects_truncation() {
+    let map = CityMap::decode(NYC_BYTES).unwrap();
+    let b = map
+        .chunks
+        .iter()
+        .flat_map(|chunk| &chunk.buildings)
+        .find(|b| b.survey.is_some())
+        .unwrap()
+        .clone();
+    let single = CityMap {
+        chunks: vec![CityChunk {
+            cx: 0,
+            cz: 0,
+            buildings: vec![b],
+        }],
+        ..CityMap::default()
+    };
+    let bytes = single.encode();
+    let decoded = CityMap::decode(&bytes).unwrap();
+    assert_eq!(decoded.encode(), bytes);
+    assert!(matches!(
+        CityMap::decode(&bytes[..bytes.len() / 2]),
+        Err(city_data::FormatError::UnexpectedEof)
+    ));
+}

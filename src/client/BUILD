@@ -67,10 +67,10 @@ platform_binaries(
 
 genrule(
     name = "release",
-    srcs = [":windows"],
+    srcs = [":windows", "//assets:NYC-SOURCES.txt"],
     outs = ["swarm.zip"],
     tools = ["//tools/jamzip"],
-    cmd = "$(execpath //tools/jamzip) pack $@ swarm.exe=$(location :windows)",
+    cmd = "$(execpath //tools/jamzip) pack $@ swarm.exe=$(location :windows) NYC-SOURCES.txt=$(location //assets:NYC-SOURCES.txt)",
 )
 
 rust_library(

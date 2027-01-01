@@ -4,7 +4,7 @@
 
 pub mod mesh;
 
-pub use bevy_math::Vec2;
+pub use bevy_math::{DVec3, Vec2, Vec3};
 pub use mesh::{
     ChunkMesh, ChunkMeshes, build_chunk_meshes, build_ground_mesh, build_skyline_mesh,
     simplify_ring,
@@ -12,7 +12,8 @@ pub use mesh::{
 
 use std::fmt;
 
-pub const MAGIC: [u8; 8] = *b"CITY0001";
+pub const MAGIC: [u8; 8] = *b"CITY0002";
+const SURVEY_FLAG: u8 = 0x80;
 pub const CHUNK_SIZE: f32 = 256.0;
 
 /// Bryant Park (42nd St & 5th/6th Ave) mapped to world `(0, 0)`.
@@ -21,12 +22,21 @@ pub const ORIGIN_LON: f64 = -73.9832;
 const EARTH_RADIUS_M: f64 = 6_378_137.0;
 
 #[derive(Clone, Debug)]
+pub struct Survey {
+    pub bin: u32,
+    pub floors: u16,
+    /// Grounded, outward-facing triangles in Bevy world metres.
+    pub faces: Vec<[Vec3; 3]>,
+}
+
+#[derive(Clone, Debug)]
 pub struct Building {
     pub height_m: f32,
     pub style: u8,
     pub ring: Vec<Vec2>,
     pub min: Vec2,
     pub max: Vec2,
+    pub survey: Option<Box<Survey>>,
 }
 
 impl Building {
@@ -44,6 +54,7 @@ impl Building {
             ring,
             min,
             max,
+            survey: None,
         }
     }
 
@@ -92,6 +103,7 @@ pub struct CityMap {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum FormatError {
     BadMagic,
+    InvalidSurvey,
     UnexpectedEof,
 }
 
@@ -99,6 +111,7 @@ impl fmt::Display for FormatError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::BadMagic => f.write_str("invalid city binary magic header"),
+            Self::InvalidSurvey => f.write_str("invalid building survey"),
             Self::UnexpectedEof => f.write_str("unexpected end of city binary data"),
         }
     }
@@ -189,7 +202,17 @@ impl CityMap {
                 )]
                 let height_dm = (b.height_m.clamp(1.0, 6500.0) * 10.0).round() as u16;
                 out.extend_from_slice(&height_dm.to_le_bytes());
-                out.push(b.style);
+                out.push(b.style | if b.survey.is_some() { SURVEY_FLAG } else { 0 });
+                if let Some(survey) = &b.survey {
+                    out.extend_from_slice(&survey.bin.to_le_bytes());
+                    out.extend_from_slice(&survey.floors.to_le_bytes());
+                    push_u32(&mut out, survey.faces.len());
+                    for vertex in survey.faces.iter().flatten() {
+                        for coord in vertex.to_array() {
+                            out.extend_from_slice(&coord.to_le_bytes());
+                        }
+                    }
+                }
                 let count = u16::try_from(b.ring.len()).unwrap_or(u16::MAX);
                 out.extend_from_slice(&count.to_le_bytes());
                 for &p in b.ring.iter().take(usize::from(count)) {
@@ -222,7 +245,7 @@ impl CityMap {
     /// Decode a `.city` binary payload.
     ///
     /// # Errors
-    /// Returns [`FormatError`] if the magic header does not match or the buffer is truncated.
+    /// Returns [`FormatError`] for a bad header, invalid survey or truncated buffer.
     pub fn decode(bytes: &[u8]) -> Result<Self, FormatError> {
         let mut r = Reader(bytes);
         if r.take_bytes(8)? != MAGIC {
@@ -242,6 +265,7 @@ impl CityMap {
             for _ in 0..b_count {
                 let height_m = f32::from(r.u16()?) * 0.1;
                 let style = r.u8()?;
+                let survey = (style & SURVEY_FLAG != 0).then(|| r.survey()).transpose()?;
                 let v_count = usize::from(r.u16()?);
                 let mut ring = Vec::with_capacity(v_count);
                 for _ in 0..v_count {
@@ -250,7 +274,9 @@ impl CityMap {
                     ring.push(center + Vec2::new(dx, dz));
                 }
                 if ring.len() >= 3 {
-                    buildings.push(Building::new(height_m, style, ring));
+                    let mut building = Building::new(height_m, style & !SURVEY_FLAG, ring);
+                    building.survey = survey;
+                    buildings.push(building);
                 }
             }
             chunks.push(CityChunk { cx, cz, buildings });
@@ -319,6 +345,30 @@ impl<'a> Reader<'a> {
     fn f32(&mut self) -> Result<f32, FormatError> {
         let b = self.take_bytes(4)?;
         Ok(f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+    }
+
+    fn survey(&mut self) -> Result<Box<Survey>, FormatError> {
+        let bin = self.u32()?;
+        let floors = self.u16()?;
+        let count = self.u32()? as usize;
+        if floors == 0 || count == 0 || bin == 0 {
+            return Err(FormatError::InvalidSurvey);
+        }
+        if count > self.0.len() / 36 {
+            return Err(FormatError::UnexpectedEof);
+        }
+        let mut faces = Vec::with_capacity(count);
+        for _ in 0..count {
+            let mut face = [Vec3::ZERO; 3];
+            for p in &mut face {
+                *p = Vec3::new(self.f32()?, self.f32()?, self.f32()?);
+                if !p.is_finite() {
+                    return Err(FormatError::InvalidSurvey);
+                }
+            }
+            faces.push(face);
+        }
+        Ok(Box::new(Survey { bin, floors, faces }))
     }
 
     fn f32_ring(&mut self) -> Result<Vec<Vec2>, FormatError> {

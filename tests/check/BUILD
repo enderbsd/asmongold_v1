@@ -2,7 +2,8 @@ load("@rules_rust//rust:defs.bzl", "rust_binary")
 
 rust_binary(
     name = "render",
-    srcs = ["render.rs"],
+    crate_root = "render.rs",
+    srcs = ["render.rs", "capture.rs"],
     deps = [
         "//src/client:gameplay",
         "//src/client/menu",
@@ -12,7 +13,8 @@ rust_binary(
 
 rust_binary(
     name = "gallery",
-    srcs = ["gallery.rs"],
+    crate_root = "gallery.rs",
+    srcs = ["gallery.rs", "capture.rs"],
     deps = [
         "//src/client:gameplay",
         "@crates//:bevy",

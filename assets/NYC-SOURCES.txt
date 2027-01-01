@@ -1,0 +1,37 @@
+Manhattan in Swarm
+
+This prototype uses public data from the City of New York. The City does
+not endorse the game. Data is provided as is and may contain errors. The
+game world is a modified artistic representation, unsuitable for navigation.
+
+NYC Office of Technology and Innovation, Building Footprints
+https://services6.arcgis.com/yG5s3afENB5iO9fj/arcgis/rest/services/BUILDING_view/FeatureServer/0
+
+NYC 3-D Building Model, based on the 2014 aerial survey
+https://data.cityofnewyork.us/d/tnru-abg2
+
+NYC Department of City Planning, Borough Boundaries and PLUTO 20v5
+https://services5.arcgis.com/GfwWNkhOj9bNBqoJ/arcgis/rest/services/NYC_Borough_Boundary/FeatureServer/0
+https://www.nyc.gov/content/planning/pages/resources/datasets
+
+NYC Parks Merged
+https://services6.arcgis.com/yG5s3afENB5iO9fj/arcgis/rest/services/NYC_Parks_Merged/FeatureServer/0
+
+NYC Department of Buildings, facade filings
+NYC Landmarks Preservation Commission, designated building records
+https://data.cityofnewyork.us/d/xubg-57si
+https://data.cityofnewyork.us/d/gpmc-yuvp
+
+3D Tiles conversion by JoeThunyathep, tiles c/11/12 and c/12/12
+https://github.com/JoeThunyathep/NYC3D_CesiumJS/tree/df20a24582520dd856e56e99ae44e3ff43ab3269
+CityGML with PLUTO attributes via GeoRocket
+https://github.com/georocket/new-york-city-model-enhanced/releases/tag/20v5
+
+The December 2026 prototype projects and simplifies the map, aligns a
+subset of historic shells to newer footprints, flattens terrain and
+synthesizes materials, windows, storefronts and other architectural details.
+Most buildings outside the pilot area are extruded from footprints.
+
+NYC Open Data terms
+https://opendata.cityofnewyork.us/overview/#termsofuse
+https://www.nyc.gov/home/terms-of-use.page

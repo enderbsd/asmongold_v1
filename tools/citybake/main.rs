@@ -2,6 +2,9 @@
 
 #![forbid(unsafe_code)]
 
+mod bryant;
+mod tiles;
+
 use city_data::{Building, CityChunk, CityMap, Vec2, chunk_coord, project_wgs84, simplify_ring};
 use serde::Deserialize;
 use std::{
@@ -86,7 +89,7 @@ fn classify_style(height_m: f32, year: Option<u16>, bin_hash: usize) -> u8 {
     }
 }
 
-fn parse_buildings_dir(dir: &Path) -> Result<Vec<CityChunk>, String> {
+fn parse_buildings_dir(dir: &Path, pilot: &mut bryant::Pilot) -> Result<Vec<CityChunk>, String> {
     let mut files: Vec<PathBuf> = fs::read_dir(dir)
         .map_err(|e| format!("read_dir {}: {e}", dir.display()))?
         .filter_map(Result::ok)
@@ -132,7 +135,10 @@ fn parse_buildings_dir(dir: &Path) -> Result<Vec<CityChunk>, String> {
                 if ring.len() < 3 {
                     continue;
                 }
-                let building = Building::new(height_m, style, ring);
+                let mut building = Building::new(height_m, style, ring);
+                if let Some(bin) = props.bin.and_then(|v| u32::try_from(v).ok()) {
+                    pilot.attach(bin, &mut building);
+                }
                 let center = (building.min + building.max) * 0.5;
                 let key = chunk_coord(center);
                 grid.entry(key).or_default().push(building);
@@ -171,17 +177,19 @@ fn parse_areas(path: &Path, tolerance: f32) -> Result<Vec<Vec<Vec2>>, String> {
 
 fn run() -> Result<(), String> {
     let args: Vec<String> = env::args().skip(1).collect();
-    if args.len() != 4 {
+    if args.len() != 7 {
         return Err(
-            "usage: citybake <buildings_dir> <borough.geojson> <parks.geojson> <out.city>".into(),
+            "usage: citybake <buildings_dir> <borough.geojson> <parks.geojson> <profiles.json> <west.b3dm> <east.b3dm> <out.city>".into(),
         );
     }
     let buildings_dir = PathBuf::from(&args[0]);
     let borough_path = PathBuf::from(&args[1]);
     let parks_path = PathBuf::from(&args[2]);
-    let out_path = PathBuf::from(&args[3]);
+    let mut pilot = bryant::Pilot::read(&args[3], &args[4..6])?;
+    let out_path = PathBuf::from(&args[6]);
 
-    let chunks = parse_buildings_dir(&buildings_dir)?;
+    let chunks = parse_buildings_dir(&buildings_dir, &mut pilot)?;
+    pilot.report()?;
     let land_rings = parse_areas(&borough_path, 3.0)?;
     let park_rings = parse_areas(&parks_path, 1.8)?;
     let map = CityMap {

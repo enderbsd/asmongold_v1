@@ -2,6 +2,7 @@
 //! modeled on Hexsaga's `Stage::gallery()`, running on the game's exact Bevy deferred
 //! atmosphere, exposure, SSR, contact-shadow, and `CityMaterial` Slang pipeline.
 #![forbid(unsafe_code)]
+mod capture;
 
 use bevy::{
     anti_alias::taa::TemporalAntiAliasing,
@@ -29,12 +30,7 @@ use bevy::{
     winit::WinitPlugin,
 };
 use gameplay::{CityMaterial, CityRenderPlugin, CloudPlugin, SUN, daylight_ev};
-use std::{
-    fs,
-    io::Write as _,
-    path::{Path, PathBuf},
-    time::Duration,
-};
+use std::{path::PathBuf, time::Duration};
 
 const FACADE_PALETTE: [[f32; 3]; 8] = [
     [0.58, 0.37, 0.29], // 0: Pre-war brownstone
@@ -794,23 +790,6 @@ fn setup_offscreen_target(
     runner.target = handle;
 }
 
-fn write_ppm(path: &Path, image: &Image) {
-    let width = image.width();
-    let height = image.height();
-    let Some(data) = image.data.as_deref() else {
-        return;
-    };
-    let mut out = Vec::with_capacity(32 + (width * height * 3) as usize);
-    let _ = write!(&mut out, "P6\n{width} {height}\n255\n");
-    for px in data.as_chunks::<4>().0 {
-        out.extend_from_slice(&px[..3]);
-    }
-    if let Some(parent) = path.parent() {
-        let _ = fs::create_dir_all(parent);
-    }
-    fs::write(path, out).expect("write gallery capture");
-}
-
 fn on_shot_captured(
     mut captured: On<ScreenshotCaptured>,
     mut runner: ResMut<ShotRunner>,
@@ -819,7 +798,7 @@ fn on_shot_captured(
     let image = &captured.event_mut().image;
     let preset = &PRESETS[runner.view];
     let path = runner.out_dir.join(format!("{}.ppm", preset.name));
-    write_ppm(&path, image);
+    capture::write_ppm(&path, image);
     println!(
         "Captured {} ({}x{})",
         path.display(),
