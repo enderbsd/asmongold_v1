@@ -88,7 +88,7 @@ fn setup_city(
         (
             &city.map.land_rings,
             0.01,
-            [0.072, 0.079, 0.085, 1.0],
+            [0.050, 0.050, 0.049, 1.0],
             Surface::Asphalt,
         ),
         (
@@ -146,8 +146,12 @@ enum Surface {
 }
 
 fn surface_mesh(src: ChunkMesh, surface: Surface) -> Mesh {
-    let params = vec![[f32::from(surface as u8), 0.]; src.positions.len()];
+    let has_styles = !src.styles.is_empty();
+    let count = src.positions.len();
     let mut mesh = to_bevy_mesh(src);
-    mesh.insert_attribute(Mesh::ATTRIBUTE_UV_1, params);
+    if !has_styles {
+        let params = vec![[f32::from(surface as u8), 0.]; count];
+        mesh.insert_attribute(Mesh::ATTRIBUTE_UV_1, params);
+    }
     mesh
 }

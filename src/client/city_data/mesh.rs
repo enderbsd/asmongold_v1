@@ -26,6 +26,8 @@ pub struct ChunkMesh {
     pub positions: Vec<[f32; 3]>,
     pub normals: Vec<[f32; 3]>,
     pub uvs: Vec<[f32; 2]>,
+    /// Optional per-vertex UV1 material parameters `[style, param]`; when empty, callers supply one surface style.
+    pub styles: Vec<[f32; 2]>,
     pub colors: Vec<[f32; 4]>,
     pub indices: Vec<u32>,
 }
@@ -329,6 +331,7 @@ fn push_extruded_tier(
     for &p in ring {
         out.roofs
             .push_vertex([p.x, y1, p.y], [0., 1., 0.], [0., 0.], paint.roof);
+        out.roofs.styles.push([8.0, 0.0]);
     }
     for [a, b, c] in triangulate_polygon(ring) {
         let ia = base_idx + u32::try_from(a).unwrap_or(0);
@@ -435,31 +438,49 @@ fn append_penthouse(b: &Building, roof_col: [f32; 4], out: &mut ChunkMesh) {
         (roof_col[2] * 1.08).min(1.),
         1.0,
     ];
-    box_top(out, c, Vec2::new(pw, pd), y0, y1, side_col, top_col);
+    box_top_styled(
+        out,
+        c,
+        Vec2::new(pw, pd),
+        [y0, y1],
+        [side_col, top_col],
+        [8.0, 0.0],
+    );
     if b.height_m >= 180.0 {
-        // Tapered broadcast spire / architectural crown mast on Manhattan supertalls.
+        // Tapered brushed-steel broadcast spire / architectural crown mast on Manhattan supertalls.
         let spire_h = (b.height_m * 0.11).clamp(18.0, 44.0);
-        let steel = [0.46, 0.50, 0.54, 1.0];
-        let tip = [0.64, 0.68, 0.72, 1.0];
-        box_top(
+        let steel = [0.64, 0.67, 0.71, 1.0];
+        let tip = [0.74, 0.77, 0.80, 1.0];
+        box_top_styled(
             out,
             c,
             Vec2::splat(2.4),
-            y1,
-            y1 + spire_h * 0.28,
-            steel,
-            tip,
+            [y1, y1 + spire_h * 0.28],
+            [steel, tip],
+            [13.0, 0.24],
         );
-        box_top(
+        box_top_styled(
             out,
             c,
             Vec2::splat(0.75),
-            y1 + spire_h * 0.28,
-            y1 + spire_h,
-            tip,
-            tip,
+            [y1 + spire_h * 0.28, y1 + spire_h],
+            [tip, tip],
+            [13.0, 0.20],
         );
     }
+}
+
+fn box_top_styled(
+    out: &mut ChunkMesh,
+    c: Vec2,
+    size: Vec2,
+    y: [f32; 2],
+    colors: [[f32; 4]; 2],
+    style: [f32; 2],
+) {
+    let start = out.positions.len();
+    box_top(out, c, size, y[0], y[1], colors[0], colors[1]);
+    out.styles.resize(out.positions.len().max(start), style);
 }
 
 fn box_top(

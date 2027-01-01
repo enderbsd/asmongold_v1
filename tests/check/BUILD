@@ -9,3 +9,12 @@ rust_binary(
         "@crates//:bevy",
     ],
 )
+
+rust_binary(
+    name = "gallery",
+    srcs = ["gallery.rs"],
+    deps = [
+        "//src/client:gameplay",
+        "@crates//:bevy",
+    ],
+)

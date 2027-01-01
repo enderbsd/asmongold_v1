@@ -10,9 +10,9 @@ use bevy::{
 const CITY_SHADER: Handle<Shader> = uuid_handle!("d1fadd73-ead4-4f9a-918e-0d597a2ef348");
 
 #[derive(Asset, AsBindGroup, Reflect, Debug, Clone, Default)]
-pub(crate) struct Architecture {}
+pub struct Architecture {}
 
-pub(crate) type CityMaterial = ExtendedMaterial<StandardMaterial, Architecture>;
+pub type CityMaterial = ExtendedMaterial<StandardMaterial, Architecture>;
 
 impl MaterialExtension for Architecture {
     fn fragment_shader() -> ShaderRef {

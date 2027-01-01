@@ -1,4 +1,4 @@
-// Linear-light PBR surface shader for Manhattan architecture, interiors, water, asphalt, and parks.
+// Linear-light PBR surface shader for Manhattan architecture, interiors, bare metals, water, asphalt, and parks.
 import optics;
 import terrain_noise;
 import sampling;
@@ -18,6 +18,20 @@ struct Finish
 float band(float d, float limit, float width)
 {
     return 1.0 - smoothstep(limit - width, limit + width, d);
+}
+
+// Triplanar-style 2D surface coordinates so vertical trim/detail faces never smear world.xz into stripes.
+float2 surface_coords(float3 world, float3 normal, out float3 uAxis, out float3 vAxis)
+{
+    if (abs(normal.y) > 0.55)
+    {
+        uAxis = float3(1.0, 0.0, 0.0);
+        vAxis = float3(0.0, 0.0, 1.0);
+        return world.xz;
+    }
+    uAxis = normalize(cross(float3(0.0, 1.0, 0.0), normal));
+    vAxis = float3(0.0, 1.0, 0.0);
+    return float2(dot(world.xz, uAxis.xz), world.y);
 }
 
 // True 3D ray-box interior mapping (Spider-Man / MSFS technique): casts the view ray
@@ -48,14 +62,14 @@ void interior_room(
     float t = min(tz, min(tx, ty));
     float3 hit = float3(local, 0.0) + ray * t;
 
-    float depthAO = exp(-hit.z * 0.82);
-    float edgeAO = 0.65 + 0.35 * saturate(1.0 - 1.45 * max(abs(hit.x), abs(hit.y)));
+    float depthAO = exp(-hit.z * 0.92);
+    float edgeAO = 0.58 + 0.42 * saturate(1.0 - 1.45 * max(abs(hit.x), abs(hit.y)));
     float warmBias = variation.y;
-    float3 wallTint = lerp(float3(0.095, 0.105, 0.118), float3(0.135, 0.122, 0.102), warmBias);
-    float occupied = storefront ? smoothstep(0.25, 0.72, variation.y) : smoothstep(0.84, 0.96, variation.y);
+    float3 wallTint = lerp(float3(0.085, 0.095, 0.110), float3(0.125, 0.112, 0.092), warmBias);
+    float occupied = storefront ? smoothstep(0.22, 0.68, variation.y) : smoothstep(0.78, 0.95, variation.y);
     float3 lightColor = storefront
-        ? float3(0.55, 0.42, 0.24)
-        : lerp(float3(0.36, 0.38, 0.42), float3(0.48, 0.32, 0.15), variation.x);
+        ? float3(0.68, 0.50, 0.28)
+        : lerp(float3(0.42, 0.46, 0.52), float3(0.58, 0.38, 0.18), variation.x);
 
     roomGlow = float3(0.0);
     if (ty <= tx && ty <= tz)
@@ -68,37 +82,37 @@ void interior_room(
             float lamp = smoothstep(0.28, 0.20, abs(hit.x)) *
                          smoothstep(0.16, 0.09, abs(frac(hit.z * 1.85) - 0.5));
             roomAlbedo = wallTint * (1.12 - 0.18 * tileSeam) * depthAO;
-            float fixtureBoost = curtain ? 0.55 : 0.30;
-            roomGlow = lightColor * lamp * (fixtureBoost * 0.42 + occupied * 1.35) * depthAO;
+            float fixtureBoost = curtain ? 0.68 : 0.36;
+            roomGlow = lightColor * lamp * (fixtureBoost * 0.52 + occupied * 1.55) * depthAO;
         }
         else
         {
             // Floor with darker carpet/timber bounce and subtle furniture massing.
             float desk = smoothstep(0.35, 0.45, noise(floor(float2(hit.x * 4.0, hit.z * 3.0) + variation * 17.0)));
-            roomAlbedo = float3(0.052, 0.048, 0.045) * (0.78 + 0.38 * desk) * depthAO;
-            roomGlow = lightColor * occupied * 0.18 * depthAO;
+            roomAlbedo = float3(0.044, 0.041, 0.039) * (0.76 + 0.40 * desk) * depthAO;
+            roomGlow = lightColor * occupied * 0.22 * depthAO;
         }
     }
     else if (tx <= tz)
     {
         // Left / right interior partition walls.
         float bandMid = smoothstep(0.08, 0.12, abs(hit.y + 0.05));
-        roomAlbedo = wallTint * (0.78 + 0.22 * bandMid) * depthAO * edgeAO;
-        roomGlow = lightColor * occupied * 0.36 * depthAO;
+        roomAlbedo = wallTint * (0.76 + 0.24 * bandMid) * depthAO * edgeAO;
+        roomGlow = lightColor * occupied * 0.42 * depthAO;
     }
     else
     {
         // Back wall with subtle architectural partition / shelving / warm interior spill.
         float col = smoothstep(0.36, 0.44, abs(frac(hit.x * 2.0 + variation.x) - 0.5));
-        roomAlbedo = wallTint * (0.86 - 0.22 * col) * depthAO * edgeAO;
-        roomGlow = lightColor * occupied * 0.52 * depthAO;
+        roomAlbedo = wallTint * (0.84 - 0.24 * col) * depthAO * edgeAO;
+        roomGlow = lightColor * occupied * 0.58 * depthAO;
     }
 
     // Partially lowered horizontal Venetian blinds near the top of office/apartment panes.
     float blindDrop = 0.46 - variation.x * (storefront ? 0.12 : 0.62);
     float blind = smoothstep(blindDrop - 0.03, blindDrop + 0.03, q.y);
     float slats = 0.84 + 0.16 * sin(q.y * 120.0);
-    float3 blindColor = float3(0.16, 0.155, 0.145) * slats;
+    float3 blindColor = float3(0.14, 0.135, 0.128) * slats;
     roomAlbedo = lerp(roomAlbedo, blindColor, blind * 0.82);
     roomGlow *= 1.0 - blind * 0.68;
 }
@@ -126,39 +140,118 @@ export Finish citySurface(float2 uv, float2 info, float3 tint, float3 world,
     }
     if (style >= 8u)
     {
-        float2 pos = world.xz;
-        float detail = 1.0 - smoothstep(0.03, 0.22, pixel);
-        float grain = (noise(floor(pos * 95.0)) - 0.5) * detail;
-        float patch = field(pos * 0.32) - 0.5;
-        float stain = field(pos * 0.067) - 0.5;
-        if (style == 12u)
+        float3 uAxis;
+        float3 vAxis;
+        float2 pos = surface_coords(world, normal, uAxis, vAxis);
+        float detail = 1.0 - smoothstep(0.025, 0.20, pixel);
+        float midDetail = 1.0 - smoothstep(0.12, 0.90, pixel);
+        float grain = (field(pos * 28.0) - 0.5) * detail;
+        float patch = field(pos * 0.34) - 0.5;
+        float stain = field(pos * 0.071) - 0.5;
+        if (style == 13u)
         {
-            float2 line = abs(frac(pos / 1.65) - 0.5);
-            float joint = band(min(line.x, line.y), 0.006, 0.002 + pixel * 0.35);
-            float paving = (world.y < 0.15 && normal.y > 0.8) ? 1.0 : 0.0;
-            s.albedo *= 0.92 + 0.19 * patch + 0.18 * grain - 0.45 * joint * detail * paving;
-            s.roughness = lerp(0.50, 0.88, paving);
-            // Subtle sidewalk/stone micro-grain normal.
-            float2 bump = float2(field(pos * 4.5 + 1.3) - 0.5, field(pos * 4.5 + 7.1) - 0.5) * 0.04 * detail;
-            s.direction = normalize(normal + float3(bump.x, 0.0, bump.y));
+            // Bare architectural metal: brushed stainless steel, anodized aluminum, galvanized zinc, steel spires.
+            float baseRough = info.y > 0.05 ? info.y : 0.28;
+            float brush = field(float2(pos.x * 3.5, pos.y * 42.0)) - 0.5;
+            float panelX = abs(frac(pos.x / 1.8) - 0.5);
+            float panelY = abs(frac(pos.y / 2.4) - 0.5);
+            float seam = band(min(panelX, panelY), 0.008, 0.003 + pixel * 0.25) * midDetail;
+            float dust = smoothstep(0.18, 0.48, stain + patch * 0.4);
+            s.albedo *= (0.94 + 0.10 * patch + 0.05 * brush * detail - 0.20 * seam);
+            s.metal = lerp(0.97, 0.84, dust * 0.45);
+            s.roughness = clamp(baseRough + patch * 0.09 + brush * 0.05 * detail + dust * 0.08, 0.14, 0.50);
+            float2 bump = float2(
+                field(pos * 6.0 + 1.1) - 0.5,
+                (field(float2(pos.x * 3.5, pos.y * 42.0) + 4.3) - 0.5) * 1.4
+            ) * 0.045 * detail;
+            s.direction = normalize(normal + uAxis * bump.x + vAxis * bump.y);
+        }
+        else if (style == 14u)
+        {
+            // Weathered NYC cedar water-tower wood staves.
+            float stave = abs(frac(pos.x * 5.5) - 0.5);
+            float seam = band(stave, 0.035, 0.015 + pixel * 0.35) * detail;
+            float woodGrain = field(float2(pos.x * 18.0, pos.y * 2.2)) - 0.5;
+            float ring = sin(pos.y * 4.5 + woodGrain * 6.0) * 0.5;
+            s.albedo *= (0.90 + 0.18 * woodGrain + 0.08 * ring - 0.38 * seam + 0.12 * patch);
+            s.roughness = clamp(0.80 + patch * 0.14 - 0.06 * woodGrain, 0.62, 0.94);
+            float2 bump = float2(sign(frac(pos.x * 5.5) - 0.5) * seam * 0.22 + woodGrain * 0.06, ring * 0.03) * detail;
+            s.direction = normalize(normal + uAxis * bump.x + vAxis * bump.y);
+        }
+        else if (style == 15u)
+        {
+            // Matte woven storefront canvas awnings.
+            float weave = (sin(pos.x * 90.0) * sin(pos.y * 90.0)) * 0.04 * detail;
+            s.albedo *= (0.94 + 0.12 * patch + weave);
+            s.roughness = 0.92;
+        }
+        else if (style == 12u)
+        {
+            // Architectural stone trim (cornices, pilasters, curbs) & concrete sidewalks.
+            float paving = (world.y < 0.22 && normal.y > 0.8) ? 1.0 : 0.0;
+            float2 slab = frac(pos / 1.65) - 0.5;
+            float2 as = abs(slab);
+            float joint = band(min(as.x, as.y), 0.008, 0.003 + pixel * 0.35) * detail * paving;
+            float grit = (field(pos * 14.0) - 0.5) * midDetail + grain * 0.7;
+            s.albedo *= 0.93 + 0.16 * patch + 0.14 * grit - 0.42 * joint;
+            s.roughness = lerp(0.76 + patch * 0.12, 0.86 + patch * 0.10, paving);
+            float2 jointSlope = float2(
+                sign(slab.x) * band(as.x, 0.014, 0.005 + pixel * 0.35),
+                sign(slab.y) * band(as.y, 0.014, 0.005 + pixel * 0.35)
+            ) * (-0.28 * detail * paving);
+            float2 stoneBump = float2(
+                field(pos * 9.5 + 1.7) - 0.5,
+                field(pos * 9.5 + 6.3) - 0.5
+            ) * 0.09 * detail;
+            float2 total = jointSlope + stoneBump;
+            s.direction = normalize(normal + uAxis * total.x + vAxis * total.y);
         }
         else if (style == 8u)
         {
             // Roof tar/EPDM membrane, gravel seams and uneven weathering.
             float2 seam = abs(frac(pos / float2(2.0, 6.0)) - 0.5);
             float joint = band(min(seam.x, seam.y), 0.009, 0.004 + pixel * 0.25);
-            s.albedo *= (0.48 + patch * 0.18 + grain * 0.12 - joint * detail * 0.14);
-            s.roughness = 0.78 + stain * 0.22;
+            s.albedo *= (0.48 + patch * 0.18 + grain * 0.14 - joint * detail * 0.14);
+            s.roughness = 0.78 + stain * 0.20;
+            float2 bump = float2(field(pos * 12.0 + 2.1) - 0.5, field(pos * 12.0 + 8.4) - 0.5) * 0.08 * detail;
+            s.direction = normalize(normal + uAxis * bump.x + vAxis * bump.y);
         }
         else if (style == 9u)
         {
-            // Manhattan-grid (~29 deg) subtle asphalt wear, tire tracks, and aggregate grain.
+            // Weathered NYC asphalt: multi-scale aggregate micro-normals, glossy tar cracks,
+            // 29-deg Manhattan-grid tire-polished wheel tracks, and damp/oily patches.
             float2 mgrid = float2(pos.x * 0.8746 - pos.y * 0.4848, pos.x * 0.4848 + pos.y * 0.8746);
-            float track = sin(mgrid.x * 1.85) * sin(mgrid.x * 1.85);
-            float laneFade = 1.0 - smoothstep(0.15, 1.2, pixel);
-            float damp = smoothstep(0.12, 0.42, stain);
-            s.albedo *= 0.84 + stain * 0.24 + patch * 0.14 + grain * 0.42 - 0.08 * track * laneFade;
-            s.roughness = lerp(0.82 + patch * 0.18, 0.44, damp * 0.45);
+            float laneFade = 1.0 - smoothstep(0.14, 1.10, pixel);
+            float track = pow(sin(mgrid.x * 1.45), 2.0) * laneFade;
+
+            // Multi-scale aggregate normal perturbation (macro undulation + fine rolled asphalt grit).
+            float eps = 0.018;
+            float agg0 = field(pos * 16.0) * 0.55 + field(pos * 44.0) * 0.45;
+            float aggX = field((pos + float2(eps, 0.0)) * 16.0) * 0.55 + field((pos + float2(eps, 0.0)) * 44.0) * 0.45;
+            float aggY = field((pos + float2(0.0, eps)) * 16.0) * 0.55 + field((pos + float2(0.0, eps)) * 44.0) * 0.45;
+            float2 microSlope = float2(agg0 - aggX, agg0 - aggY) * (1.25 * detail);
+            float2 macroSlope = float2(field(pos * 0.45 + 3.1) - 0.5, field(pos * 0.45 + 9.4) - 0.5) * (0.032 * midDetail);
+
+            // Thin jagged tar-sealed fissures broken up by a secondary mask (avoids closed rings).
+            float warp = field(pos * 0.31) * 1.8;
+            float crackWave = abs(field(float2(mgrid.x * 0.22 + warp * 0.45, mgrid.y * 0.55 - warp * 0.30)) - 0.5);
+            float crackBreak = smoothstep(0.32, 0.62, field(pos * 0.19 + 5.7));
+            float crack = (1.0 - smoothstep(0.004, 0.014 + pixel * 0.06, crackWave)) * crackBreak * midDetail;
+
+            // Subtle tire-track wear & occasional slightly smoother oil/damp patches.
+            float damp = smoothstep(0.24, 0.48, stain + patch * 0.30);
+            float sparkle = smoothstep(0.80, 0.96, field(pos * 64.0)) * detail;
+
+            s.albedo *= (0.88 + stain * 0.18 + patch * 0.14 + (agg0 - 0.5) * 0.26 - 0.12 * track);
+            s.albedo = lerp(s.albedo, s.albedo * 0.46, crack * 0.80);
+            s.albedo += float3(0.009, 0.009, 0.0085) * sparkle;
+
+            float baseRough = clamp(0.88 + patch * 0.10 - 0.18 * track - 0.14 * sparkle, 0.56, 0.95);
+            baseRough = lerp(baseRough, 0.42, damp * 0.50);
+            s.roughness = lerp(baseRough, 0.28, crack);
+            s.specular = lerp(0.42, 0.54, max(damp * 0.45, crack));
+            float2 totalSlope = (microSlope + macroSlope) * (1.0 - damp * 0.40) * (1.0 - crack * 0.7);
+            s.direction = normalize(normal + uAxis * totalSlope.x + vAxis * totalSlope.y);
         }
         else
         {
@@ -184,6 +277,7 @@ export Finish citySurface(float2 uv, float2 info, float3 tint, float3 world,
     bool curtain = style >= 6u;
     bool brick = style <= 1u;
     bool limestone = style == 2u || style == 3u;
+    bool granite = style == 4u || style == 5u;
     float2 opening = curtain ? float2(0.478, 0.436) :
                      (brick ? float2(0.258, 0.318) :
                      (limestone ? float2(0.315, 0.368) : float2(0.438, 0.295)));
@@ -191,8 +285,8 @@ export Finish citySurface(float2 uv, float2 info, float3 tint, float3 world,
 
     float pane = band(d.x, opening.x, aa.x) * band(d.y, opening.y, aa.y);
     float frame = band(d.x, opening.x + 0.024, aa.x) * band(d.y, opening.y + 0.023, aa.y);
-    float vMullion = band(d.x, 0.010, aa.x);
-    float hTransom = band(abs(q.y - 0.16), 0.010, aa.y);
+    float vMullion = band(d.x, 0.011, aa.x);
+    float hTransom = band(abs(q.y - 0.16), 0.011, aa.y);
     float mullion = saturate(vMullion + hTransom);
     float glazing = saturate(pane - mullion);
     float trim = saturate(frame - glazing);
@@ -201,9 +295,11 @@ export Finish citySurface(float2 uv, float2 info, float3 tint, float3 world,
     float3 up = float3(0.0, 1.0, 0.0);
     float3 tangent = normalize(cross(up, normal));
 
-    // Architectural masonry base, ashlar/brick courses, and urban canyon weathering.
-    float3 masonry = tint * (brick ? 0.36 : 0.58);
+    // Architectural cladding base: brick, limestone ashlar, granite/concrete panels, or brushed metal curtain spandrels.
+    float3 masonry = tint * (brick ? 0.36 : 0.56);
     float2 masonrySlope = float2(0.0);
+    float spandrelMetal = 0.0;
+    float spandrelRough = 0.80;
     if (brick)
     {
         float2 course = uv * float2(14.0, 43.0);
@@ -215,6 +311,7 @@ export Finish citySurface(float2 uv, float2 info, float3 tint, float3 world,
         masonry *= 1.0 + (joint * 0.34 + noise(floor(course)) * 0.24 - 0.15) * brickVis;
         masonrySlope += float2(sign(mortar.x) * smoothstep(0.40, 0.48, am.x),
                                sign(mortar.y) * smoothstep(0.40, 0.48, am.y)) * (-0.28 * brickVis);
+        spandrelRough = 0.88;
     }
     else if (limestone)
     {
@@ -225,23 +322,61 @@ export Finish citySurface(float2 uv, float2 info, float3 tint, float3 world,
         float2 as = abs(seam);
         float stoneVis = 1.0 - smoothstep(0.04, 0.18, footprint.y);
         float joint = smoothstep(0.46, 0.495, max(as.x, as.y));
-        masonry *= 1.0 + (-joint * 0.16 + (noise(floor(ashlar)) - 0.5) * 0.10) * stoneVis;
+        masonry *= 1.0 + (-joint * 0.18 + (noise(floor(ashlar)) - 0.5) * 0.10) * stoneVis;
         masonrySlope += float2(sign(seam.x) * smoothstep(0.45, 0.495, as.x),
-                               sign(seam.y) * smoothstep(0.45, 0.495, as.y)) * (-0.18 * stoneVis);
+                               sign(seam.y) * smoothstep(0.45, 0.495, as.y)) * (-0.20 * stoneVis);
+        spandrelRough = 0.80;
+    }
+    else if (granite)
+    {
+        // Mid-century granite / precast architectural concrete panels with subtle bevel joints & speckle.
+        float2 panel = uv * float2(2.0, 2.0);
+        float2 seam = frac(panel) - 0.5;
+        float2 ap = abs(seam);
+        float panelVis = 1.0 - smoothstep(0.04, 0.20, footprint.y);
+        float joint = smoothstep(0.47, 0.496, max(ap.x, ap.y));
+        float speckle = (field(uv * 38.0) - 0.5) * 0.12 * panelVis;
+        masonry *= 1.0 + (-joint * 0.22 + (noise(floor(panel)) - 0.5) * 0.08 + speckle) * panelVis;
+        masonrySlope += float2(sign(seam.x) * smoothstep(0.465, 0.496, ap.x),
+                               sign(seam.y) * smoothstep(0.465, 0.496, ap.y)) * (-0.22 * panelVis);
+        spandrelRough = (style == 4u) ? 0.56 : 0.76;
+    }
+    else
+    {
+        // Modern curtain-wall spandrel bands: brushed anodized aluminum / stainless architectural cladding.
+        float brush = (field(float2(uv.x * 4.0, uv.y * 46.0)) - 0.5) * crisp;
+        float3 alloy = (style == 7u) ? float3(0.70, 0.74, 0.78) : float3(0.52, 0.58, 0.64);
+        masonry = alloy * (0.94 + 0.08 * brush);
+        masonrySlope += float2(0.0, brush * 0.05);
+        spandrelMetal = 0.88;
+        spandrelRough = (style == 7u) ? 0.24 : 0.28;
     }
 
     // Ground-floor dark polished granite lobby base & vertical canyon weathering streaks.
     if (storefront && !curtain)
     {
-        masonry = lerp(masonry, masonry * 0.48 + float3(0.025, 0.026, 0.028), 0.72);
+        masonry = lerp(masonry, masonry * 0.44 + float3(0.022, 0.023, 0.026), 0.72);
+        spandrelRough = 0.36;
     }
-    float canyonAO = 0.76 + 0.24 * smoothstep(0.0, 26.0, world.y);
+    float canyonAO = 0.78 + 0.22 * smoothstep(0.0, 26.0, world.y);
     float streak = field(float2(dot(world.xz, tangent.xz) * 0.45, world.y * 0.045)) - 0.5;
     float ledge = band(abs(q.y + opening.y + 0.034), 0.016, aa.y);
-    masonry *= canyonAO * (0.93 + 0.14 * field(world.xz * 0.07 + world.y * 0.014) + 0.08 * streak + 0.22 * ledge);
+    if (!curtain)
+    {
+        masonry *= canyonAO * (0.93 + 0.14 * field(world.xz * 0.07 + world.y * 0.014) + 0.08 * streak + 0.22 * ledge);
+    }
+    else
+    {
+        masonry *= (0.92 + 0.08 * canyonAO);
+    }
 
-    float3 metal = curtain ? float3(0.14, 0.17, 0.20) : float3(0.055, 0.058, 0.062);
-    float3 wall = lerp(masonry, metal, trim);
+    // Physically calibrated linear metallic F0 for mullions and window frames (no more dark chalk plastic).
+    float3 frameMetalColor = curtain
+        ? ((style == 7u) ? float3(0.72, 0.75, 0.79) : float3(0.60, 0.65, 0.70))
+        : (limestone ? float3(0.42, 0.31, 0.19) : float3(0.26, 0.28, 0.31));
+    float frameMetalness = curtain ? 0.96 : (limestone ? 0.92 : 0.88);
+    float frameRoughness = (curtain ? 0.21 : 0.28) + 0.07 * variation.x;
+    float3 wall = lerp(masonry, frameMetalColor, trim);
 
     // Architectural bevel normals: recessed jambs, sunlit stone sills, shadowed lintels, mullions.
     float jambMask = band(abs(d.x - opening.x), 0.026, aa.x) * band(d.y, opening.y + 0.025, aa.y);
@@ -263,21 +398,27 @@ export Finish citySurface(float2 uv, float2 info, float3 tint, float3 world,
     float3 roomGlow;
     interior_room(q, opening, variation, view, tangent, normal, storefront, curtain, roomAlbedo, roomGlow);
 
-    float3 glassTint = curtain ? float3(0.022, 0.058, 0.088) : float3(0.018, 0.030, 0.044);
+    // Attenuate room albedo inside the glass (indoor rooms sit in architectural shadow, not direct noon sun)
+    // so glass panes preserve deep dark interior contrast beneath crisp sky/SSR specular reflections.
+    float3 glassTint = curtain ? float3(0.014, 0.038, 0.062) : float3(0.012, 0.020, 0.030);
     float ndotv = saturate(dot(s.direction, view));
     float fresnel = pow(1.0 - ndotv, 4.0);
-    // Straight-on view reveals deep 3D interiors; grazing view transitions to crisp sky/SSR glass.
-    float3 glass = lerp(roomAlbedo * (0.85 + 0.35 * (1.0 - fresnel)) + glassTint * 0.45, glassTint, fresnel * 0.65);
+    float3 shadowedRoom = roomAlbedo * (storefront ? 0.36 : 0.26);
+    float3 glass = lerp(shadowedRoom + glassTint * 0.45, glassTint, fresnel * 0.72);
 
     s.glow = roomGlow * glazing * near;
     float average = opening.x * opening.y * 3.8;
-    float3 farTint = lerp(masonry, glassTint * 1.65, average);
+    float3 farTint = lerp(masonry, glassTint * 1.45, average);
     s.albedo = lerp(farTint, lerp(wall, glass, glazing), near);
+
     float glassWeight = lerp(average, glazing, near);
-    float masonryRough = (storefront && !curtain) ? 0.42 : (brick ? 0.88 : 0.80);
-    s.roughness = lerp(masonryRough, (curtain ? 0.075 : 0.11) + 0.065 * variation.x, glassWeight);
-    s.metal = trim * (curtain ? 0.82 : 0.62) * near;
-    // High dielectric reflectance on curtain-wall architectural coated glass drives crisp SSR & sky IBL.
-    s.specular = lerp(0.38, sqrt(reflectance(curtain ? 1.82 : 1.56) / 0.16), glassWeight);
+    float wallRough = lerp(spandrelRough, frameRoughness, trim * near);
+    float glassRough = (curtain ? 0.06 : 0.095) + 0.055 * variation.x;
+    s.roughness = lerp(wallRough, glassRough, glassWeight);
+
+    float wallMetal = lerp(spandrelMetal, frameMetalness, trim * near);
+    s.metal = wallMetal * (1.0 - glassWeight);
+    // High dielectric reflectance on architectural coated glass drives crisp SSR & sky IBL.
+    s.specular = lerp(0.42, sqrt(reflectance(curtain ? 1.82 : 1.56) / 0.16), glassWeight);
     return s;
 }

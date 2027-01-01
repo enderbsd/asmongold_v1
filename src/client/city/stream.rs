@@ -33,6 +33,9 @@ pub fn to_bevy_mesh(src: ChunkMesh) -> Mesh {
     mesh.insert_attribute(Mesh::ATTRIBUTE_POSITION, src.positions);
     mesh.insert_attribute(Mesh::ATTRIBUTE_NORMAL, src.normals);
     mesh.insert_attribute(Mesh::ATTRIBUTE_UV_0, src.uvs);
+    if !src.styles.is_empty() {
+        mesh.insert_attribute(Mesh::ATTRIBUTE_UV_1, src.styles);
+    }
     mesh.insert_attribute(Mesh::ATTRIBUTE_COLOR, src.colors);
     mesh.insert_indices(Indices::U32(src.indices));
     mesh

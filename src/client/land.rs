@@ -105,7 +105,7 @@ fn build_land(
             ..default()
         },
         ScreenSpaceReflections {
-            max_perceptual_roughness: 0.28..0.40,
+            max_perceptual_roughness: 0.34..0.48,
             thickness: 0.6,
             linear_steps: 32,
             linear_march_exponent: 2.0,
@@ -139,11 +139,12 @@ fn follow_camera(
     ground.into_inner().translation = camera.into_inner().translation.with_y(-0.05);
 }
 
-pub(crate) const SUN: Vec3 = Vec3::new(-0.8, 0.82, 0.55);
+pub const SUN: Vec3 = Vec3::new(-0.8, 0.82, 0.55);
 
 // Hexsaga 4680e334, render/lighting/exposure.rs. Meter an 18% grey surface
 // illuminated by direct sunlight through the atmosphere and diffuse skylight.
-fn daylight_ev(sun_sine: f32) -> f32 {
+#[must_use]
+pub fn daylight_ev(sun_sine: f32) -> f32 {
     let sine = sun_sine.max(12_f32.to_radians().sin());
     let elevation = sine.asin().to_degrees();
     let mass = (sine + 0.50572 * (6.07995 + elevation).powf(-1.6364)).recip();

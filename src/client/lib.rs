@@ -27,11 +27,12 @@ use vfx::VfxPlugin;
 use weapon::RipPlugin;
 
 pub use audio::{AudioPlugin, PlaySfx};
-pub use city::material::CityRenderPlugin;
+pub use city::material::{CityMaterial, CityRenderPlugin};
 pub use clouds::CloudPlugin;
 pub use enemy::{EnemyConfig, Monster, MonsterState};
 pub use events::{BlitzHitEvent, DashEvent, FlightEvent, RipEvent};
 pub use hud::HudPlugin;
+pub use land::{SUN, daylight_ev};
 pub use physics::GROUP_WORLD;
 pub use player::{MovementConfig, Player, PlayerInput, PlayerMotion};
 pub use schedule::{ArenaScoped, MatchState};
