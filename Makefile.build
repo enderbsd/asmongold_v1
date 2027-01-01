@@ -3,15 +3,13 @@ BAZEL_CACHE := $(HOME)/.cache/asmongold-bazel
 BAZEL_CACHES := --disk_cache=$(BAZEL_CACHE)/disk --repository_cache=$(BAZEL_CACHE)/repos
 
 # An output base a kind of build, so none discards another's analysis: everything as developed (check, the client, the
-# checks); the release build (--config=release: the ZIP and the servers' image); and rustfmt's runner, which needs
+# checks); the release build (--config=release: the ZIP and the web preview image); and rustfmt's runner, which needs
 # relaxed lint levels.
 BUILD_ALL_OUTPUT_BASE := $(BAZEL_CACHE)/_build_all
 RELEASE_OUTPUT_BASE := $(BAZEL_CACHE)/_release
 FMT_OUTPUT_BASE := $(BAZEL_CACHE)/_fmt
 OUTPUT_BASES := $(BUILD_ALL_OUTPUT_BASE) $(RELEASE_OUTPUT_BASE) $(FMT_OUTPUT_BASE)
 RELEASE := --config=release
-
-, := ,
 
 # $(1) output base, $(2) bazel command, $(3) its arguments.
 bazel = bazel --output_base=$(1) $(2) $(BAZEL_CACHES) $(3)
@@ -36,15 +34,5 @@ endef
 # Resolves the crates (Cargo.lock).
 pin:
 	CARGO_BAZEL_REPIN=1 $(call bazel,$(BUILD_ALL_OUTPUT_BASE),fetch,//...)
-
-# Runs image $(SERVERS_IMAGE) (Makefile.servers) as container $(1), with docker run options $(2) and command $(3).
-container-up = docker rm -f $(1) >/dev/null 2>&1 || true; \
-	docker run -d --init --name $(1) --network host --restart unless-stopped \
-		--read-only --cap-drop ALL --security-opt no-new-privileges $(2) $(SERVERS_IMAGE) $(3) >/dev/null
-
-# Waits for something to listen on $(1) (host:port), up to 30 s; else shows container $(2)'s log and fails.
-listening = n=0; until (exec 3<>/dev/tcp/$(subst :,/,$(1))) 2>/dev/null; do \
-	n=$$((n + 1)); [ $$n -le 150 ] || { docker logs $(2) 2>&1 | tail -20 >&2; \
-		echo "nothing listens on $(1) after 30 s" >&2; exit 1; }; sleep 0.2; done
 
 .PHONY: pin

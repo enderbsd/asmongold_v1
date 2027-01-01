@@ -1,4 +1,4 @@
-# The browser build (//src/game:site).
+# The browser build (//src/apps/client:web).
 platform(
     name = "wasm32",
     constraint_values = [
@@ -8,7 +8,7 @@ platform(
     visibility = ["//visibility:public"],
 )
 
-# The Windows build (//src/game:windows): cross-built here, linked by llvm-mingw.
+# The Windows build (//src/apps/client:windows): cross-built here, linked by llvm-mingw.
 platform(
     name = "windows_x86_64",
     constraint_values = [

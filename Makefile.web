@@ -1,14 +1,26 @@
 WEB_PORT ?= 8000
 WEB_CONTAINER := asmongold_web
+WEB_IMAGE := asmongold-web:local
+WEB_STAGE := $(BAZEL_CACHE)/web-image
 
-# The page as itch.io serves it: the release ZIP's files, straight from the ZIP (tools/serve), from dist/ mounted
-# read-only, so a new ZIP needs only a new web-up.
-web-up: servers-image release-zip ## WEB_PORT=8000: the release ZIP's page in Docker, served from the ZIP
-	@$(call container-up,$(WEB_CONTAINER),-v $(abspath $(dir $(ZIP))):/web:ro,/app/serve /web/$(notdir $(ZIP)) $(WEB_PORT))
-	@$(call listening,127.0.0.1:$(WEB_PORT),$(WEB_CONTAINER))
+web-image:
+	$(call bazel-release,//tools/serve)
+	@mkdir -p $(WEB_STAGE)
+	@install -m 0555 "$(RELEASE_BIN)/tools/serve/serve" $(WEB_STAGE)/
+	@docker build -q --network host -f infrastructure/web.Dockerfile -t $(WEB_IMAGE) $(WEB_STAGE) >/dev/null
+
+# Serve the actual export locally. The game itself runs entirely in the browser.
+web-up: release-zip web-image ## serve the ZIP in Docker at 127.0.0.1, WEB_PORT=8000
+	@docker rm -f $(WEB_CONTAINER) >/dev/null 2>&1 || true
+	@docker run -d --init --name $(WEB_CONTAINER) --network host --restart unless-stopped \
+		--read-only --cap-drop ALL --security-opt no-new-privileges \
+		-v $(abspath $(dir $(ZIP))):/web:ro $(WEB_IMAGE) /app/serve /web/$(notdir $(ZIP)) $(WEB_PORT) >/dev/null
+	@n=0; until (exec 3<>/dev/tcp/127.0.0.1/$(WEB_PORT)) 2>/dev/null; do \
+		n=$$((n + 1)); [ $$n -le 150 ] || { docker logs $(WEB_CONTAINER) 2>&1 | tail -20 >&2; \
+			echo "nothing listens on 127.0.0.1:$(WEB_PORT) after 30 s" >&2; exit 1; }; sleep 0.2; done
 	@echo "page on http://127.0.0.1:$(WEB_PORT); logs: docker logs -f $(WEB_CONTAINER)"
 
-web-off: ## stops it
+web-off: ## stop the local browser preview
 	@docker rm -f $(WEB_CONTAINER) >/dev/null 2>&1 || true
 
-.PHONY: web-up web-off
+.PHONY: web-image web-up web-off

@@ -1,15 +1,8 @@
-check: ## TARGET=//tests/unit/rules:rules_test FILTER=name
+check: ## TARGET=//tests/unit:drill_test FILTER=name
 	$(pinned)
 	$(fmt)
-	$(call bazel,$(BUILD_ALL_OUTPUT_BASE),test,$(or $(TARGET),//...)$(if $(FILTER), --test_arg=$(FILTER)))
-
-# Two whole games against the running server (tests/check/servers). Every servers-up ends with it.
-servers-checked = $(call bazel,$(BUILD_ALL_OUTPUT_BASE),test,--test_arg=--ignored \
-	--test_env=ASMONGOLD_SERVER=ws://$(SERVER_ADDRESS) //tests/check/servers:servers_check)
-
-check-servers: ## the running server plays two whole games
-	$(servers-checked)
+	$(call bazel,$(BUILD_ALL_OUTPUT_BASE),test,$(or $(TARGET),//tests/... //src/apps/client:range //tools/...)$(if $(FILTER), --test_arg=$(FILTER)))
 
 ci: check release-zip ## everything CI runs
 
-.PHONY: check check-servers ci
+.PHONY: check ci

@@ -1,50 +1,43 @@
-# asmongold_v1
+# Asmongold v1 · Range 04
 
-Tic-tac-toe in Rust (macroquad) against a game server. A hello world for the build-and-ship pipeline of
-[Asmongold's AI Game Jam](https://joinaigamejam.com/#/rules): Nix dev shell, Bazel, make,
-Docker, GitHub Actions, and butler to [itch.io](https://enderbsd.itch.io/asmongold-v1).
-Throwaway: the jam entry starts fresh as `_v2` on January 1, 2027.
+A standalone Rust FPS test range for evaluating Bevy and Rapier. This is a disposable
+engineering prototype, separate from the jam entry. It has no login, game server or remote assets.
 
-```
-make                    # list targets
-make check              # rustfmt, clippy pedantic, tests
-make servers-up         # the game server in Docker on 127.0.0.1:8001
-make web-up             # the release ZIP's page on http://127.0.0.1:8000
-make client-run         # or play natively
-make servers-off web-off
-make release-zip        # the release ZIP in dist/, checked against the jam's and itch.io's rules
-```
+## Run
 
-Requirements: Nix with flakes (`make` enters the dev shell itself, and Bazel downloads every
-toolchain, `MODULE.bazel`), and Docker for the `-up` targets.
+From this directory on x86-64 Linux with Nix and flakes enabled, run `make client-run`.
+The Makefile enters the pinned dev shell. The first build downloads compilers and builds Bevy.
+The native client needs X11 and a graphics driver.
 
-## How it plays
+| Action | Control |
+| --- | --- |
+| Capture mouse, start or resume | Left click |
+| Move, sprint, jump | WASD, left Shift, Space |
+| Aim, fire | Mouse, hold left button |
+| Reload | R, or empty the magazine |
+| Pause and release mouse | Esc |
+| Reset the drill and return to spawn | Enter |
 
-The server holds the game and plays the CPU; the client draws the state it is sent and sends
-the player's clicks, over a WebSocket (JSON text frames, `src/shared/protocol`). With no server
-the client says so and plays nothing. Each connection plays its own games; two players
-sharing one game is next.
+Clear all eight orange plates. The clock stops on the last hit. The best time is kept
+until the app closes. Look around the range if a plate is outside the starting view.
 
-## Layout
+## Verification and delivery
 
-| Path | What |
-|---|---|
-| `src/apps/client` | the client (macroquad), its page, and the release ZIP target |
-| `src/apps/server` | the game server (tokio, tokio-tungstenite) |
-| `src/engine/rules` | the rules and a perfect opponent |
-| `src/shared/protocol` | the messages |
-| `src/shared/net` | the client's connection: tungstenite natively, quad-net in the browser |
-| `tests/unit` | tests in `make check`, including whole games over a loopback WebSocket |
-| `tests/check` | checks against a running server (`make check-servers`, the end of `servers-up`) |
-| `tests/support` | what the tests share |
-| `tools/jamzip` | packs the ZIP reproducibly; checks any ZIP against the rules |
-| `tools/serve` | serves a ZIP's files on localhost |
-| `infrastructure/` | the servers' Docker image |
-| `bazel/` | platforms, the Windows C toolchain, bazelrc |
+- `make check` runs rustfmt, Clippy and the tests in `tests/unit`.
+- `make release-zip` produces and validates `dist/range.zip`. Extract it on Windows and run
+  `range.exe`. The other files are a static WebGL2 export.
+- `make web-up` serves that ZIP with Docker at http://127.0.0.1:8000/ for local browser testing.
+  Stop it with `make web-off`. The web page needs HTTP because the browser loads a WebAssembly module.
+- `make ci` runs the checks and release build. Nothing is uploaded.
 
-## The upload
+The runtime uses Bevy 0.20.1 for input, rendering, UI and audio. Rapier's kinematic controller
+moves the player at 120 Hz. The camera interpolates between physics poses, and shots query
+the physics world from the rendered eye position. Scene geometry, models and sounds are
+generated locally. The range uses a separate camera layer for the rifle.
 
-`dist/tictactoe.zip`: `index.html`, the wasm and its JS at the root (itch.io plays it in the
-browser), plus `tictactoe.exe` for Windows. Pushing a `v*` tag makes CI run `make release-publish`
-(`butler push` to `enderbsd/asmongold-v1:web`, with the `BUTLER_API_KEY` repository secret). The
-itch.io page can't play until a server is hosted where it can reach it (`wss://`).
+The prototype reuses this repository’s Nix, Make, Bazel, ZIP validation and publishing
+tooling. The WebAssembly build pins the wasm-bindgen CLI to the version in Cargo.lock.
+Only tooling may carry over to the jam entry, with reuse disclosed.
+
+Use `make release-inspect ZIP=path` to check another archive. Pushing a `v*` tag
+publishes the checked build to `enderbsd/asmongold-v1:web` through GitHub Actions.

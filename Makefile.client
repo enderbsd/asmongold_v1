@@ -1,5 +1,8 @@
-client-run: ## the native client, against the server on this machine (make servers-up)
-	$(call bazel-build,//src/apps/client:tictactoe)
-	@"$(BUILD_ALL_BIN)/src/apps/client/tictactoe"
+client-build: ## build the native test range
+	$(pinned)
+	$(call bazel-build,//src/apps/client:range)
 
-.PHONY: client-run
+client-run: client-build ## launch the standalone test range
+	@"$(BUILD_ALL_BIN)/src/apps/client/range"
+
+.PHONY: client-build client-run

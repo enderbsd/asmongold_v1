@@ -1,242 +1,295 @@
-#![windows_subsystem = "windows"]
+#![forbid(unsafe_code)]
+#![cfg_attr(windows, windows_subsystem = "windows")]
 
-//! The game's client: draws the game the server holds and sends it the player's clicks.
+mod audio;
+mod hud;
+mod scene;
 
-use macroquad::prelude::*;
-use net::{Connection, State};
-use protocol::{LOCAL_SERVER, PLAYER, Score, ToClient, ToServer};
-use rules::{Board, Mark, Outcome};
+use bevy::{
+    audio::AddAudioSource,
+    input::mouse::AccumulatedMouseMotion,
+    prelude::*,
+    window::{CursorGrabMode, CursorOptions},
+};
+use bevy_rapier3d::prelude::*;
+use drill::Drill;
 
-const BACKGROUND: Color = color_u8!(29, 32, 33, 255);
-const GRID: Color = color_u8!(168, 153, 132, 255);
-const TEXT: Color = color_u8!(235, 219, 178, 255);
-const X_COLOR: Color = color_u8!(251, 73, 52, 255);
-const O_COLOR: Color = color_u8!(131, 165, 152, 255);
-const HEADER: f32 = 90.0;
-/// Seconds to wait for the server before saying there is none: in the browser a failed connection never says so.
-const PATIENCE: f64 = 3.0;
+const START: Vec3 = Vec3::new(0., 0.92, 9.);
+const HZ: f32 = 120.;
+const EYES: f32 = 0.69;
 
-/// The game as the server last said it was.
-struct Game {
-    board: Board,
-    outcome: Option<Outcome>,
-    score: Score,
+#[derive(Component)]
+struct Player;
+
+#[derive(Component)]
+struct Sight;
+
+#[derive(Component)]
+struct Plate(usize);
+
+#[derive(Default, PartialEq)]
+enum Trigger {
+    #[default]
+    Idle,
+    Capturing,
+    Held,
 }
 
-/// The connection to the server, and when it was opened.
-struct Server {
-    connection: Connection,
-    opened_at: f64,
+#[derive(Resource, Default)]
+struct Session {
+    drill: Drill,
+    active: bool,
+    yaw: f32,
+    pitch: f32,
+    jumping: bool,
+    speed: Vec3,
+    previous: Vec3,
+    stride: f32,
+    trigger: Trigger,
 }
 
-impl Server {
-    fn open() -> Self {
-        Server {
-            connection: Connection::open(LOCAL_SERVER),
-            opened_at: get_time(),
-        }
+impl Session {
+    fn look(&self) -> Quat {
+        Quat::from_euler(EulerRot::YXZ, self.yaw, self.pitch, 0.)
     }
-
-    /// Closed, or still connecting after `PATIENCE`.
-    fn missing(&self) -> Option<String> {
-        match self.connection.state() {
-            State::Closed(why) => Some(why.clone()),
-            State::Connecting if get_time() - self.opened_at > PATIENCE => {
-                Some(format!("nothing answered in {PATIENCE} s"))
-            }
-            State::Connecting | State::Open => None,
-        }
-    }
 }
 
-/// The board's square on screen, recomputed each frame so it follows window resizes.
-struct Layout {
-    x: f32,
-    y: f32,
-    cell: f32,
-}
-
-impl Layout {
-    fn new() -> Self {
-        let side = (screen_width().min(screen_height() - HEADER) * 0.9).max(90.0);
-        Layout {
-            x: (screen_width() - side) / 2.0,
-            y: HEADER + (screen_height() - HEADER - side) / 2.0,
-            cell: side / 3.0,
-        }
-    }
-
-    fn cell_at(&self, (mx, my): (f32, f32)) -> Option<u8> {
-        let half = self.cell / 2.0;
-        (0..9).find(|&i| {
-            let c = self.center(usize::from(i));
-            (mx - c.x).abs() < half && (my - c.y).abs() < half
+fn main() {
+    App::new()
+        .add_plugins(DefaultPlugins.set(WindowPlugin {
+            primary_window: Some(Window {
+                title: "Range 04  /  FPS Lab".into(),
+                resolution: (1280, 720).into(),
+                canvas: Some("#range".into()),
+                fit_canvas_to_parent: true,
+                ..default()
+            }),
+            ..default()
+        }))
+        .add_audio_source::<audio::Effect>()
+        .add_plugins(RapierPhysicsPlugin::<NoUserData>::default().in_fixed_schedule())
+        .insert_resource(Time::<Fixed>::from_hz(f64::from(HZ)))
+        .insert_resource(TimestepMode::Fixed {
+            dt: 1. / HZ,
+            substeps: 1,
         })
-    }
-
-    fn center(&self, i: usize) -> Vec2 {
-        const STEPS: [f32; 3] = [0.5, 1.5, 2.5];
-        vec2(
-            self.x + STEPS[i % 3] * self.cell,
-            self.y + STEPS[i / 3] * self.cell,
+        .insert_resource(ClearColor(Color::srgb_u8(110, 192, 221)))
+        .insert_resource(GlobalAmbientLight {
+            color: Color::srgb_u8(208, 230, 255),
+            brightness: 420.,
+            ..default()
+        })
+        .insert_resource(Session {
+            previous: START,
+            ..default()
+        })
+        .add_systems(Startup, (player, scene::build, hud::setup, audio::setup))
+        .add_systems(
+            RunFixedMainLoop,
+            (restart, controls)
+                .chain()
+                .in_set(RunFixedMainLoopSystems::BeforeFixedMainLoop),
         )
-    }
+        .add_systems(FixedUpdate, walk.before(PhysicsSet::SyncBackend))
+        .add_systems(
+            Update,
+            (aim, shoot, scene::animate, scene::particles, hud::update).chain(),
+        )
+        .run();
 }
 
-fn draw(board: &Board, outcome: Option<Outcome>, layout: &Layout, status: &str, detail: &str) {
-    clear_background(BACKGROUND);
-
-    for (text, y, size) in [(status, 40.0, 36), (detail, 74.0, 24)] {
-        let width = measure_text(text, None, size, 1.0).width;
-        draw_text(
-            text,
-            (screen_width() - width) / 2.0,
-            y,
-            f32::from(size),
-            TEXT,
-        );
-    }
-
-    let side = layout.cell * 3.0;
-    let thickness = layout.cell * 0.04;
-    for offset in [layout.cell, 2.0 * layout.cell] {
-        draw_line(
-            layout.x + offset,
-            layout.y,
-            layout.x + offset,
-            layout.y + side,
-            thickness,
-            GRID,
-        );
-        draw_line(
-            layout.x,
-            layout.y + offset,
-            layout.x + side,
-            layout.y + offset,
-            thickness,
-            GRID,
-        );
-    }
-
-    let reach = layout.cell * 0.3;
-    let stroke = layout.cell * 0.08;
-    for (i, mark) in board.iter().enumerate() {
-        let c = layout.center(i);
-        match mark {
-            Some(Mark::X) => {
-                draw_line(
-                    c.x - reach,
-                    c.y - reach,
-                    c.x + reach,
-                    c.y + reach,
-                    stroke,
-                    X_COLOR,
-                );
-                draw_line(
-                    c.x + reach,
-                    c.y - reach,
-                    c.x - reach,
-                    c.y + reach,
-                    stroke,
-                    X_COLOR,
-                );
-            }
-            Some(Mark::O) => draw_circle_lines(c.x, c.y, reach, stroke, O_COLOR),
-            None => {}
-        }
-    }
-
-    if let Some(Outcome::Win(_, [a, _, c])) = outcome {
-        let (from, to) = (layout.center(a), layout.center(c));
-        draw_line(from.x, from.y, to.x, to.y, stroke * 0.6, TEXT);
-    }
+fn player(mut commands: Commands) {
+    commands.spawn((
+        Player,
+        Transform::from_translation(START),
+        RigidBody::KinematicPositionBased,
+        Collider::capsule_y(0.55, 0.35),
+        KinematicCharacterController {
+            offset: CharacterLength::Absolute(0.01),
+            autostep: Some(CharacterAutostep {
+                max_height: CharacterLength::Absolute(0.32),
+                min_width: CharacterLength::Absolute(0.15),
+                include_dynamic_bodies: false,
+            }),
+            snap_to_ground: Some(CharacterLength::Absolute(0.24)),
+            ..default()
+        },
+    ));
 }
 
-fn conf() -> Conf {
-    Conf {
-        window_title: "Tic-Tac-Toe".to_owned(),
-        window_width: 600,
-        window_height: 690,
-        ..Default::default()
-    }
-}
-
-#[macroquad::main(conf)]
-async fn main() {
-    let mut server = Server::open();
-    let mut game: Option<Game> = None;
-
-    loop {
-        while let Some(message) = server.connection.poll() {
-            match message {
-                ToClient::State {
-                    board,
-                    outcome,
-                    score,
-                } => {
-                    game = Some(Game {
-                        board,
-                        outcome,
-                        score,
-                    });
-                }
-                // A click the server had moved past; its state stands.
-                ToClient::Rejected(_) => {}
-            }
-        }
-
-        let layout = Layout::new();
-        let clicked = is_mouse_button_pressed(MouseButton::Left);
-
-        let (status, detail) = if let Some(why) = server.missing() {
-            if clicked {
-                server = Server::open();
-                game = None;
-            }
-            (
-                format!("No server at {LOCAL_SERVER}"),
-                format!("{why}. Click to retry"),
-            )
-        } else if let Some(game) = &game {
-            let status = match game.outcome {
-                Some(outcome) => {
-                    if clicked || is_key_pressed(KeyCode::R) {
-                        server.connection.send(ToServer::NewGame);
-                    }
-                    match outcome {
-                        Outcome::Win(PLAYER, _) => "You win! Click to play again",
-                        Outcome::Win(..) => "CPU wins. Click to play again",
-                        Outcome::Draw => "Draw. Click to play again",
-                    }
-                }
-                None if rules::to_move(&game.board) == PLAYER => {
-                    if clicked
-                        && let Some(i) = layout.cell_at(mouse_position())
-                        && game.board[usize::from(i)].is_none()
-                    {
-                        server.connection.send(ToServer::Play(i));
-                    }
-                    "Your move"
-                }
-                None => "CPU is thinking...",
-            };
-            let Score {
-                wins,
-                losses,
-                draws,
-            } = game.score;
-            (
-                status.to_owned(),
-                format!("You {wins}   CPU {losses}   Draws {draws}"),
-            )
-        } else {
-            (format!("Connecting to {LOCAL_SERVER}..."), String::new())
+fn controls(
+    keys: Res<ButtonInput<KeyCode>>,
+    mouse: Res<ButtonInput<MouseButton>>,
+    motion: Res<AccumulatedMouseMotion>,
+    mut session: ResMut<Session>,
+    window: Single<&Window>,
+    mut cursor: Single<&mut CursorOptions>,
+) {
+    let keys = keys.into_inner();
+    let mouse = mouse.into_inner();
+    let motion = motion.into_inner();
+    let window = window.into_inner();
+    let click = mouse.just_pressed(MouseButton::Left);
+    if !window.focused || keys.just_pressed(KeyCode::Escape) || session.drill.finished() {
+        session.active = false;
+        session.trigger = Trigger::Idle;
+        session.jumping = false;
+        cursor.visible = true;
+        cursor.grab_mode = CursorGrabMode::None;
+    } else if session.active {
+        session.yaw -= motion.delta.x * 0.0023;
+        session.pitch = (session.pitch - motion.delta.y * 0.0023).clamp(-1.52, 1.52);
+        session.jumping |= keys.just_pressed(KeyCode::Space);
+        session.trigger = match (
+            session.trigger == Trigger::Capturing,
+            click,
+            mouse.pressed(MouseButton::Left),
+        ) {
+            (true, false, true) => Trigger::Capturing,
+            (_, true, _) | (_, _, true) => Trigger::Held,
+            _ => Trigger::Idle,
         };
-
-        match &game {
-            Some(game) => draw(&game.board, game.outcome, &layout, &status, &detail),
-            None => draw(&[None; 9], None, &layout, &status, &detail),
+        if keys.just_pressed(KeyCode::KeyR) {
+            session.drill.reload();
         }
-        next_frame().await;
+    } else if click {
+        session.active = true;
+        session.trigger = Trigger::Capturing;
+        cursor.visible = false;
+        cursor.grab_mode = CursorGrabMode::Locked;
     }
+}
+
+fn walk(
+    mut session: ResMut<Session>,
+    keys: Res<ButtonInput<KeyCode>>,
+    body: Single<
+        (
+            &Transform,
+            &mut KinematicCharacterController,
+            Option<&KinematicCharacterControllerOutput>,
+        ),
+        With<Player>,
+    >,
+) {
+    let (pose, mut controller, contact) = body.into_inner();
+    session.previous = pose.translation;
+    if !session.active {
+        return;
+    }
+    let grounded = contact.is_some_and(|state| state.grounded);
+    let keys = keys.into_inner();
+    let axis = |a, b| f32::from(u8::from(keys.pressed(a))) - f32::from(u8::from(keys.pressed(b)));
+    let input = Vec3::new(
+        axis(KeyCode::KeyD, KeyCode::KeyA),
+        0.,
+        axis(KeyCode::KeyS, KeyCode::KeyW),
+    );
+    let max = if keys.pressed(KeyCode::ShiftLeft) {
+        8.
+    } else {
+        5.2
+    };
+    let target = Quat::from_rotation_y(session.yaw) * input.normalize_or_zero() * max;
+    let jump = std::mem::take(&mut session.jumping);
+    let vertical = drill::vertical_speed(session.speed.y, grounded, jump, 1. / HZ);
+    session.speed.y = 0.;
+    session.speed = session
+        .speed
+        .move_towards(target, if grounded { 46. / HZ } else { 15. / HZ });
+    if grounded {
+        session.stride += session.speed.length() * 1.9 / HZ;
+    }
+    session.speed.y = vertical;
+    controller.translation = Some(session.speed / HZ);
+}
+
+fn aim(
+    session: Res<Session>,
+    time: Res<Time<Fixed>>,
+    body: Single<&Transform, With<Player>>,
+    mut cameras: Query<&mut Transform, (With<Sight>, Without<Player>)>,
+) {
+    let session = session.into_inner();
+    let position = session.previous.lerp(
+        body.into_inner().translation,
+        time.into_inner().overstep_fraction(),
+    );
+    for mut view in &mut cameras {
+        view.translation = position + Vec3::Y * EYES;
+        view.rotation = session.look();
+    }
+}
+
+fn shoot(
+    mut commands: Commands,
+    mut session: ResMut<Session>,
+    time: Res<Time>,
+    cast: (ReadRapierContext, Single<Entity, With<Player>>),
+    sounds: Res<audio::Sounds>,
+    view: Single<&Transform, With<scene::WorldCamera>>,
+    mut plates: Query<(&Plate, &mut Visibility)>,
+) {
+    let active = session.active;
+    session
+        .drill
+        .advance(time.into_inner().delta_secs(), active);
+    if !session.active {
+        return;
+    }
+    if session.trigger != Trigger::Held || !session.drill.fire() {
+        return;
+    }
+    let (physics, player) = cast;
+    let sounds = sounds.into_inner();
+    let view = view.into_inner();
+    commands.spawn((AudioPlayer(sounds.shot.clone()), PlaybackSettings::DESPAWN));
+    let Ok(world) = physics.single() else {
+        return;
+    };
+    let direction = *view.forward();
+    let Some((entity, distance)) = world.cast_ray(
+        view.translation,
+        direction,
+        100.,
+        true,
+        QueryFilter::default().exclude_collider(player.into_inner()),
+    ) else {
+        return;
+    };
+    if let Ok((plate, mut visible)) = plates.get_mut(entity)
+        && session.drill.strike(plate.0)
+    {
+        *visible = Visibility::Hidden;
+        commands.entity(entity).insert(ColliderDisabled);
+        commands.spawn((AudioPlayer(sounds.hit.clone()), PlaybackSettings::DESPAWN));
+    }
+    commands.spawn(scene::Spark(
+        view.translation + direction * (distance - 0.035),
+    ));
+}
+
+fn restart(
+    keys: Res<ButtonInput<KeyCode>>,
+    mut session: ResMut<Session>,
+    mut commands: Commands,
+    mut plates: Query<(Entity, &mut Visibility), With<Plate>>,
+    mut body: Single<&mut Transform, With<Player>>,
+) {
+    if !keys.into_inner().just_pressed(KeyCode::Enter) {
+        return;
+    }
+    for (entity, mut visible) in &mut plates {
+        *visible = Visibility::Inherited;
+        commands.entity(entity).remove::<ColliderDisabled>();
+    }
+    let mut drill = std::mem::take(&mut session.drill);
+    drill.restart();
+    *session = Session {
+        previous: START,
+        drill,
+        active: session.active,
+        ..default()
+    };
+    body.translation = START;
 }

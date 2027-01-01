@@ -108,25 +108,13 @@ crate.from_cargo(
     ],
 )
 
-# macroquad's JS loader, which the browser build ships beside the wasm (//src/game:site).
+# The sysroot supplies ALSA. Its build script only probes host pkg-config.
 crate.annotation(
-    additive_build_file_content = 'exports_files(["js/mq_js_bundle.js"])',
-    crate = "macroquad",
-    extra_aliased_targets = {"mq_js_bundle": "js/mq_js_bundle.js"},
+    crate = "alsa-sys",
+    gen_build_script = "off",
+    rustc_flags = ["-lasound"],
 )
 
-# The WebSocket's JS, from the crates themselves: mq_js_bundle.js carries both, minified, but its quad_net throws (it
-# assigns an undeclared name under the bundle's "use strict") and its sapp_jsutils hides the helpers quad_net calls.
-crate.annotation(
-    additive_build_file_content = 'exports_files(["js/sapp_jsutils.js"])',
-    crate = "sapp-jsutils",
-    extra_aliased_targets = {"sapp_jsutils_js": "js/sapp_jsutils.js"},
-)
-crate.annotation(
-    additive_build_file_content = 'exports_files(["js/quad-net.js"])',
-    crate = "quad-net",
-    extra_aliased_targets = {"quad_net_js": "js/quad-net.js"},
-)
 use_repo(crate, "crates")
 
 http_archive = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive")
@@ -141,3 +129,12 @@ http_archive(
 )
 
 register_toolchains("@llvm_mingw//:toolchain")
+
+# The CLI and the wasm-bindgen library in Cargo.lock must have the same version.
+http_archive(
+    name = "bindgen",
+    build_file_content = 'exports_files(["wasm-bindgen"])',
+    sha256 = "b541dbefbab6f8aa68dd86bc0f52a3877bd5ef042bc851639616536ead9bc630",
+    strip_prefix = "wasm-bindgen-0.2.132-x86_64-unknown-linux-musl",
+    urls = ["https://github.com/wasm-bindgen/wasm-bindgen/releases/download/0.2.132/wasm-bindgen-0.2.132-x86_64-unknown-linux-musl.tar.gz"],
+)

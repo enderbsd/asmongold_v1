@@ -1,5 +1,5 @@
 {
-  description = "asmongold_v1: tic-tac-toe, exploring the itch.io build pipeline";
+  description = "asmongold_v1: standalone FPS, exploring the itch.io build pipeline";
 
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
 
@@ -8,8 +8,8 @@
     let
       system = "x86_64-linux";
       pkgs = import nixpkgs { inherit system; };
-      # What macroquad dlopens when it runs natively on Linux.
-      runtimeLibs = with pkgs; [ libGL libx11 libxi libxcursor libxkbcommon alsa-lib ];
+      # What Bevy dlopens when it runs natively on Linux.
+      runtimeLibs = with pkgs; [ vulkan-loader libGL libx11 libxi libxcursor libxkbcommon alsa-lib ];
     in
     {
       devShells.${system}.default = pkgs.mkShell {

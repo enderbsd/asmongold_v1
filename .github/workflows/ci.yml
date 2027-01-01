@@ -23,8 +23,8 @@ jobs:
       - run: make ci
       - uses: actions/upload-artifact@v7
         with:
-          name: tictactoe-zip
-          path: dist/tictactoe.zip
+          name: range-zip
+          path: dist/range.zip
           if-no-files-found: error
 
   # A v* tag ships the exact zip the build job checked.
@@ -39,7 +39,7 @@ jobs:
       - uses: cachix/install-nix-action@v32
       - uses: actions/download-artifact@v8
         with:
-          name: tictactoe-zip
+          name: range-zip
           path: dist
       - run: make release-publish
         env:

@@ -1,26 +1,26 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-<head>
-    <meta charset="utf-8">
-    <title>Tic-Tac-Toe</title>
-    <style>
-        html, body, canvas {
-            margin: 0;
-            padding: 0;
-            width: 100%;
-            height: 100%;
-            overflow: hidden;
-            position: absolute;
-            background: #1d2021;
-        }
-    </style>
-</head>
-<body>
-    <canvas id="glcanvas" tabindex="1"></canvas>
-    <script src="mq_js_bundle.js"></script>
-    <!-- After the bundle, whose own copies of these two are broken (MODULE.bazel). -->
-    <script src="sapp_jsutils.js"></script>
-    <script src="quad-net.js"></script>
-    <script>load("tictactoe.wasm");</script>
-</body>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Range 04</title>
+<link rel="icon" href="data:,">
+<style>
+html,body,canvas{margin:0;width:100%;height:100%;overflow:hidden;background:#142333;color:#fff;font:16px monospace;outline:none}
+p{position:fixed;top:47%;width:100%;text-align:center;pointer-events:none}
+</style>
+<canvas id="range" tabindex="0"></canvas>
+<p>Loading Range 04…</p>
+<script type="module">
+import init from "./range.js";
+const canvas = document.querySelector("canvas");
+// Browsers can consume Escape before winit sees the key. Forward loss of capture as focus loss.
+document.addEventListener("pointerlockchange", () => {
+    if (!document.pointerLockElement) canvas.blur();
+});
+document.addEventListener("pointerlockerror", () => canvas.blur());
+canvas.addEventListener("mousedown", () => canvas.focus());
+const note = document.querySelector("p");
+try { await init(); note.remove(); }
+catch (error) { note.textContent = "Unable to load the range. " + error; throw error; }
+</script>
 </html>
