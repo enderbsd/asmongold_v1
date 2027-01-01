@@ -1,4 +1,4 @@
-//! Reactive gameplay HUD plugin: center rip reticle, aliens counter, combo rank, and callouts.
+//! Reactive gameplay HUD plugin: center rip reticle, aliens counter, and combo rank.
 
 use crate::{
     arena::color,
@@ -12,33 +12,16 @@ use menu::{Screen, ui::Overlay};
 #[derive(Message, Clone, Copy, Debug)]
 pub struct HitRegistered(pub u16);
 
-#[derive(Message, Clone, Copy, Debug)]
-pub struct CombatCallout {
-    pub text: &'static str,
-    pub duration: f32,
-}
-
-impl CombatCallout {
-    #[must_use]
-    pub const fn new(text: &'static str, duration: f32) -> Self {
-        Self { text, duration }
-    }
-}
-
 #[derive(Resource, Default)]
 pub struct CombatHudState {
     pub hit_counter: HitCounter,
-    pub callout: &'static str,
-    pub callout_timer: f32,
 }
 
 #[derive(Component, Clone, Copy)]
 enum Field {
     Progress,
     Guide,
-    Feedback,
     Keys,
-    ReticlePrompt,
     ComboCount,
     ComboRank,
 }
@@ -47,13 +30,7 @@ enum Field {
 struct ReticleDot;
 
 impl Field {
-    fn label(
-        self,
-        match_state: &MatchState,
-        weapon: &WeaponState,
-        hud: &CombatHudState,
-        overlay: Overlay,
-    ) -> String {
+    fn label(self, match_state: &MatchState, hud: &CombatHudState, overlay: Overlay) -> String {
         let paused_unfocused = !match_state.active && overlay == Overlay::None;
         match self {
             Self::Progress => format!("ALIENS     /     {} LEFT", match_state.remaining),
@@ -64,20 +41,6 @@ impl Field {
             Self::Keys if paused_unfocused => {
                 "LMB Rip or 3-Hit Slam   RMB Rip / Throw / Pickup   Shift Evade-Cancel   Space Jump   V View   Q Shoulder   Enter Reset"
                     .into()
-            }
-            Self::Feedback if match_state.active && hud.callout_timer > 0. => hud.callout.into(),
-            Self::ReticlePrompt if match_state.active && weapon.rip.is_some() => {
-                "RIPPING...".into()
-            }
-            Self::ReticlePrompt if match_state.active && weapon.targeted_monster.is_some() => {
-                if weapon.held_arm.is_some() {
-                    "[RMB] RIP ARM".into()
-                } else {
-                    "[LMB / RMB] RIP ARM".into()
-                }
-            }
-            Self::ReticlePrompt if match_state.active && weapon.targeted_loose_arm.is_some() => {
-                "[RMB] PICK UP ARM".into()
             }
             Self::ComboCount if match_state.active && hud.hit_counter.hits >= 2 => {
                 format!("{} HITS", hud.hit_counter.hits)
@@ -96,7 +59,6 @@ impl Plugin for HudPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<CombatHudState>()
             .add_message::<HitRegistered>()
-            .add_message::<CombatCallout>()
             .add_systems(Startup, setup)
             .add_systems(
                 Update,
@@ -233,38 +195,6 @@ fn setup(mut commands: Commands) {
         panel,
         color(0xc3_df_e6),
     );
-    spawn_label(
-        &mut commands,
-        Field::Feedback,
-        24.,
-        Node {
-            position_type: abs,
-            width: px(240),
-            left: percent(50),
-            padding: UiRect::axes(px(10), px(6)),
-            top: percent(15),
-            margin: UiRect::left(px(-120)),
-            ..default()
-        },
-        panel,
-        color(0xff_d2_4a),
-    );
-    spawn_label(
-        &mut commands,
-        Field::ReticlePrompt,
-        14.,
-        Node {
-            position_type: abs,
-            width: px(240),
-            left: percent(50),
-            top: percent(54),
-            margin: UiRect::left(px(-120)),
-            padding: UiRect::axes(px(8), px(4)),
-            ..default()
-        },
-        Color::srgba(0.03, 0.065, 0.10, 0.72),
-        color(0xff_e5_49),
-    );
     spawn_combo_hud(&mut commands, panel);
     spawn_reticle(&mut commands);
 }
@@ -280,18 +210,12 @@ fn tick_hud_state(
     match_state: Res<MatchState>,
     mut hud: ResMut<CombatHudState>,
     mut hits: MessageReader<HitRegistered>,
-    mut callouts: MessageReader<CombatCallout>,
 ) {
     for HitRegistered(count) in hits.read() {
         hud.hit_counter.register(*count);
     }
-    for callout in callouts.read() {
-        hud.callout = callout.text;
-        hud.callout_timer = callout.duration;
-    }
     let dt = real_time.into_inner().delta_secs().min(0.05);
     if match_state.into_inner().active {
-        hud.callout_timer = (hud.callout_timer - dt).max(0.);
         hud.hit_counter.step(dt);
     }
 }
@@ -331,7 +255,7 @@ fn update(
     let overlay = *overlay.into_inner();
 
     for (field, mut text, mut visibility) in &mut labels {
-        let value = field.label(match_state, weapon, hud, overlay);
+        let value = field.label(match_state, hud, overlay);
         visibility.set_if_neq(if value.is_empty() {
             Visibility::Hidden
         } else {

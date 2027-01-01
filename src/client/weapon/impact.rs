@@ -5,7 +5,7 @@ use crate::{
     arena::ORANGE,
     audio::{PlaySfx, Sfx},
     enemy::{MONSTER_START_Y, Monster, MonsterState},
-    hud::{CombatCallout, HitRegistered},
+    hud::HitRegistered,
     player::{CameraKick, PlayerInput},
     schedule::HitstopRequest,
     vfx::SpawnBurst,
@@ -51,7 +51,6 @@ pub struct ImpactOutputs<'w> {
     kicks: MessageWriter<'w, CameraKick>,
     hitstop: MessageWriter<'w, HitstopRequest>,
     hits: MessageWriter<'w, HitRegistered>,
-    callouts: MessageWriter<'w, CombatCallout>,
 }
 
 fn collect_impact_pairs(
@@ -197,10 +196,6 @@ pub fn resolve_arm_impacts(
             -fallback_dir,
             hit.shake,
             2.8 * hit.strength,
-        ));
-        out.callouts.write(CombatCallout::new(
-            if is_thrown { "BULLSEYE!" } else { "SMASH!" },
-            0.55,
         ));
         let volume = (0.72 + 0.35 * hit.strength).clamp(0.72, 1.25);
         out.sfx

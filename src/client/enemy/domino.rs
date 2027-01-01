@@ -4,7 +4,7 @@ use super::{Monster, MonsterState};
 use crate::{
     arena::ORANGE,
     audio::{PlaySfx, Sfx},
-    hud::{CombatCallout, HitRegistered},
+    hud::HitRegistered,
     player::CameraKick,
     vfx::SpawnBurst,
 };
@@ -18,7 +18,6 @@ pub struct DominoOutputs<'w> {
     sfx: MessageWriter<'w, PlaySfx>,
     kicks: MessageWriter<'w, CameraKick>,
     hits: MessageWriter<'w, HitRegistered>,
-    callouts: MessageWriter<'w, CombatCallout>,
 }
 
 pub fn resolve_domino_collisions(
@@ -97,7 +96,6 @@ pub fn resolve_domino_collisions(
             });
             out.sfx.write(PlaySfx::new(Sfx::Domino, 0.92, 0.92));
             out.hits.write(HitRegistered(1));
-            out.callouts.write(CombatCallout::new("DOMINO!", 0.60));
             out.kicks.write(CameraKick::new(-dir, 0.10, 1.0));
         }
     }

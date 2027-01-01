@@ -9,7 +9,7 @@ mod wield;
 use crate::{
     audio::PlaySfx,
     enemy::Monster,
-    hud::{CombatCallout, HitRegistered},
+    hud::HitRegistered,
     player::{CameraKick, Player},
     schedule::{HitstopRequest, ResetArena, SimSet},
     vfx::{SpawnBurst, SpawnShockwave},
@@ -112,7 +112,6 @@ pub struct CombatOutputs<'w> {
     pub kicks: MessageWriter<'w, CameraKick>,
     pub hitstop: MessageWriter<'w, HitstopRequest>,
     pub hits: MessageWriter<'w, HitRegistered>,
-    pub callouts: MessageWriter<'w, CombatCallout>,
 }
 
 pub struct WeaponPlugin;

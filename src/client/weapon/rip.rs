@@ -5,7 +5,7 @@ use crate::{
     arena::{ICHOR, Kit},
     audio::{PlaySfx, Sfx},
     enemy::{CHEST_SOCKET_LOCAL, MonsterState},
-    hud::{CombatCallout, HitRegistered},
+    hud::HitRegistered,
     player::{CameraKick, PlayerInput, PlayerMotion},
     schedule::{HitstopRequest, MatchState},
     vfx::{SpawnBurst, SpawnShockwave},
@@ -102,7 +102,6 @@ fn finish_rip_snap(
         ctx.weapon.prev_grip_target = Some(socket_world);
         out.hitstop.write(HitstopRequest(0.090));
         out.kicks.write(CameraKick::new(-away, 0.30, 7.5));
-        out.callouts.write(CombatCallout::new("RIPPED!", 0.80));
         out.sfx.write(PlaySfx::new(Sfx::Rip, 0.96, 1.15));
         blast_origin = Some(socket_world);
     }

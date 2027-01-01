@@ -7,7 +7,7 @@ use crate::{
     arena::{ICHOR, Kit, ORANGE, YELLOW},
     audio::{PlaySfx, Sfx},
     enemy::MonsterState,
-    hud::{CombatCallout, HitRegistered},
+    hud::HitRegistered,
     physics::{GROUP_HELD_ARM, GROUP_MONSTER, GROUP_WORLD},
     player::{CameraKick, CameraRig, Player, PlayerInput, PlayerMotion},
     schedule::{HitstopRequest, MatchState},
@@ -88,7 +88,6 @@ fn trigger_overhead_slam(
     if launched > 0 {
         out.hits.write(HitRegistered(launched));
         out.hitstop.write(HitstopRequest(0.082));
-        out.callouts.write(CombatCallout::new("PLUME SLAM!", 0.65));
     } else {
         out.hitstop.write(HitstopRequest(0.042));
     }
