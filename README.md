@@ -1,6 +1,6 @@
-# Asmongold v1 · Range 04
+# Asmongold v1 · Ring 04
 
-A standalone Rust FPS test range for evaluating Bevy and Rapier. This is a disposable
+A standalone Rust melee combat prototype for evaluating Bevy and Rapier. This is a disposable
 engineering prototype, separate from the jam entry. It has no login, game server or remote assets.
 
 ## Run
@@ -13,13 +13,15 @@ The native client needs X11 and a graphics driver.
 | --- | --- |
 | Capture mouse, start or resume | Left click |
 | Move, sprint, jump | WASD, left Shift, Space |
-| Aim, fire | Mouse, hold left button |
-| Reload | R, or empty the magazine |
+| Turn, punch, guard | Mouse, left click, hold right button |
+| Toggle first person, switch shoulders | V, Q |
 | Pause and release mouse | Esc |
-| Reset the drill and return to spawn | Enter |
+| Restart the match | Enter |
 
-Clear all eight orange plates. The clock stops on the last hit. The best time is kept
-until the app closes. Look around the range if a plate is outside the starting view.
+Win three rounds against a sparring robot. Face it and punch within arm’s reach.
+When it draws back a glove, guard or step away. A guard only stops blows from
+the front. Each round the robot gets quicker and takes one more hit to defeat.
+You recover one health point between rounds. Best time lasts until you close the game.
 
 ## Verification and delivery
 
@@ -31,9 +33,9 @@ until the app closes. Look around the range if a plate is outside the starting v
 - `make ci` runs the checks and release build. Nothing is uploaded.
 
 The runtime uses Bevy 0.20.1 for input, rendering, UI and audio. Rapier's kinematic controller
-moves the player at 120 Hz. The camera interpolates between physics poses, and shots query
-the physics world from the rendered eye position. Scene geometry, models and sounds are
-generated locally. The range uses a separate camera layer for the rifle.
+moves both fighters at 120 Hz. The default shoulder camera sweeps a sphere against
+the arena to avoid clipping. Both views use the same combat rules. The first-person
+view draws the gloves on a separate layer. Models and sound effects are generated locally.
 
 The prototype reuses this repository’s Nix, Make, Bazel, ZIP validation and publishing
 tooling. The WebAssembly build pins the wasm-bindgen CLI to the version in Cargo.lock.

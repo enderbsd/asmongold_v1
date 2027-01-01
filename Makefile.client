@@ -1,8 +1,8 @@
-client-build: ## build the native test range
+client-build: ## build the native sparring ring
 	$(pinned)
 	$(call bazel-build,//src/apps/client:range)
 
-client-run: client-build ## launch the standalone test range
+client-run: client-build ## launch the standalone sparring ring
 	@"$(BUILD_ALL_BIN)/src/apps/client/range"
 
 .PHONY: client-build client-run

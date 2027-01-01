@@ -1,4 +1,4 @@
-//! Short, mono mechanical and steel impact effects. No external assets.
+//! Short, mono glove swishes and padded impact effects. No external assets.
 use bevy::{
     audio::{ChannelCount, SampleRate, Source},
     prelude::*,
@@ -8,7 +8,7 @@ use std::{sync::Arc, time::Duration};
 
 #[derive(Resource)]
 pub struct Sounds {
-    pub shot: Handle<Effect>,
+    pub swing: Handle<Effect>,
     pub hit: Handle<Effect>,
 }
 
@@ -64,22 +64,21 @@ pub fn setup(mut commands: Commands, mut assets: ResMut<Assets<Effect>>) {
             .map(|i| {
                 let t = f32::from(i) / 24000.;
                 let phase = t * std::f32::consts::TAU;
-                if hit {
-                    return 0.16
-                        * ((phase * 1480.).sin() + 0.6 * (phase * 2135.).sin())
-                        * (-12. * t).exp();
-                }
                 seed = seed.wrapping_mul(25173).wrapping_add(13849);
                 let noise = f32::from(seed) / 32768. - 1.;
-                low += (noise - low) * 0.24;
-                0.42 * noise * (-83. * t).exp()
-                    + (low * 0.64 + 0.35 * (phase * (122. - 200. * t)).sin()) * (-23. * t).exp()
+                low += (noise - low) * 0.14;
+                if hit {
+                    let thump = (phase * (112. - 135. * t)).sin();
+                    (0.46 * thump + 0.65 * low) * (-22. * t).exp()
+                } else {
+                    low * 0.48 * (-180. * (t - 0.10).powi(2)).exp()
+                }
             })
             .collect();
         assets.add(Effect(data))
     };
     commands.insert_resource(Sounds {
-        shot: sample(false),
+        swing: sample(false),
         hit: sample(true),
     });
 }

@@ -24,7 +24,7 @@
 - Pure Rust: tools are Rust binaries under `tools/`, not scripts.
 - Clippy pedantic + rustfmt run on every build: fix, don't allow-list; `#[expect(clippy::...)]` only for numeric casts. No `unsafe` of ours.
 - Every test lives under `tests/`: `src/` holds no test and no `cfg(test)`.
-- Range 04 runs locally with Bevy and Rapier. `make client-run` launches the native game. `make web-up` serves the static browser export from the release ZIP in Docker (`infrastructure/web.Dockerfile`). `make web-off` stops the preview. No game server is needed.
+- Ring 04 runs locally with Bevy and Rapier. `make client-run` launches the native game. `make web-up` serves the static browser export from the release ZIP in Docker (`infrastructure/web.Dockerfile`). `make web-off` stops the preview. No game server is needed.
 - Jam build rules (joinaigamejam.com/#/rules), enforced by `tools/jamzip`; keep it in step with the rules:
   - A working Windows PC or browser game. The jam does not need it playable on itch.io; a browser game must include its playable export in the ZIP.
   - One free standalone ZIP, the only upload, hosted directly on a public itch.io page dated January 1, 2027 or later.

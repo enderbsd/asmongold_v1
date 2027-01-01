@@ -1,20 +1,18 @@
-//! A small open-air calibration range built entirely from shared primitives.
-use super::{Plate, Session, Sight};
-use bevy::{
-    camera::visibility::RenderLayers, core_pipeline::tonemapping::Tonemapping,
-    light::NotShadowCaster, prelude::*,
-};
+//! Open-air sparring ring built entirely from shared primitives.
+#[path = "fighter.rs"]
+pub mod fighter;
+use super::Sight;
+use bevy::{camera::visibility::RenderLayers, core_pipeline::tonemapping::Tonemapping, prelude::*};
 use bevy_rapier3d::prelude::Collider;
-use std::{collections::HashMap, f32::consts::FRAC_PI_2};
+use std::collections::HashMap;
+
+#[derive(Resource, Default)]
+pub struct Framing {
+    pub inside: bool,
+}
 
 #[derive(Component)]
-pub struct WorldCamera;
-#[derive(Component)]
 pub struct Spark(pub Vec3);
-#[derive(Component)]
-pub struct Rifle;
-#[derive(Component)]
-pub struct Flash;
 #[derive(Component)]
 pub struct Debris(Vec3, f32);
 
@@ -129,47 +127,6 @@ impl Kit {
         c.entity(id).insert(Collider::cuboid(0.5, 0.5, 0.5));
     }
 
-    fn plate(&self, c: &mut Commands, index: usize, [x, y, z]: [f32; 3]) {
-        self.solid(c, [x, y * 0.5, z - 0.14], [0.12, y, 0.12], STEEL);
-        self.solid(c, [x, 0.1, z], [0.9, 0.2, 0.7], INK);
-        let pose = Transform::from_xyz(x, y, z).with_rotation(Quat::from_rotation_x(FRAC_PI_2));
-        let id = c
-            .spawn((
-                pose,
-                Visibility::default(),
-                Plate(index),
-                Collider::cylinder(0.066, 0.63),
-            ))
-            .id();
-        for (i, (radius, paint)) in [
-            (0.63, INK),
-            (0.555, OFFWHITE),
-            (0.49, 0xff_30_14),
-            (0.31, OFFWHITE),
-            (0.255, 0xff_30_14),
-            (0.095, INK),
-        ]
-        .into_iter()
-        .enumerate()
-        {
-            let depth = if i == 0 { 0.1 } else { 0.006 };
-            let offset = if i == 0 {
-                0.
-            } else {
-                0.05 + f32::from(u8::try_from(i).expect("six rings")) * 0.008
-            };
-            c.spawn((
-                self.part(
-                    &self.cylinder,
-                    paint,
-                    Transform::from_xyz(0., offset, 0.)
-                        .with_scale(Vec3::new(radius, depth, radius)),
-                ),
-                ChildOf(id),
-            ));
-        }
-    }
-
     fn crate_stack(&self, c: &mut Commands, x: f32, z: f32, y: f32) {
         self.solid(c, [x, y + 0.72, z], [2.5, 1.44, 1.8], BLUE);
         for a in [-1., 1.] {
@@ -242,18 +199,7 @@ impl Kit {
             }
             self.solid(c, [0., 1.5, -3. + 17. * side], [24., 3., 0.5], TERRACOTTA);
             self.block(c, [0., 3.04, -3. + 17. * side], [24., 0.12, 0.65], OFFWHITE);
-            self.block(c, [side * 3.2, 0.01, 4.], [0.075, 0.02, 18.], OFFWHITE);
         }
-        for k in 0_i16..16 {
-            let z = 11. - f32::from(k);
-            self.block(
-                c,
-                [-2.92, 0.014, z],
-                [if k % 5 == 0 { 0.52 } else { 0.19 }, 0.022, 0.06],
-                OFFWHITE,
-            );
-        }
-        self.block(c, [0., 0.01, 7.], [6.42, 0.02, 0.14], OFFWHITE);
         for x in [-8., 8.] {
             self.solid(c, [x, 3.2, -15.], [1.4, 6.4, 3.], OFFWHITE);
             self.block(c, [x, 4.7, -13.47], [1.42, 1.55, 0.08], ORANGE);
@@ -290,109 +236,48 @@ impl Kit {
         ] {
             self.crate_stack(c, x, z, y);
         }
-        for k in 0_i16..6 {
-            let h = 0.22 * (f32::from(k) + 1.);
-            self.solid(
-                c,
-                [5.5, h / 2., 4. - f32::from(k) * 0.6],
-                [3., h, 0.6],
-                OFFWHITE,
-            );
+        self.ring(c);
+    }
+
+    fn ring(&self, c: &mut Commands) {
+        let mat = 0x50_7b_68;
+        self.block(c, [0., 0., 5.], [11.2, 0.012, 11.2], mat);
+        self.block(c, [0., 0.009, 5.], [10.3, 0.009, 10.3], BLUE);
+        for (radius, paint, y) in [
+            (2.14, OFFWHITE, 0.016),
+            (2.06, BLUE, 0.019),
+            (0.81, OFFWHITE, 0.022),
+            (0.72, ORANGE, 0.025),
+        ] {
+            c.spawn(self.part(
+                &self.cylinder,
+                paint,
+                Transform::from_xyz(0., y, 5.).with_scale(Vec3::new(radius, 0.004, radius)),
+            ));
         }
-        self.solid(c, [5.5, 0.66, -0.8], [3., 1.32, 3.], OFFWHITE);
-        self.block(c, [5.5, 1.16, 0.71], [3., 0.16, 0.03], ORANGE);
-        let targets: [[f32; 3]; drill::PLATES] = [
-            [0., 1.60, -4.],
-            [-3.4, 1.65, 1.],
-            [3., 1.65, 1.],
-            [-6., 3.86, -6.],
-            [5.6, 4.42, -8.],
-            [-2.3, 1.35, -11.],
-            [2.5, 2.85, -12.],
-            [8.9, 2.45, -1.5],
-        ];
-        for (index, at) in targets.into_iter().enumerate() {
-            self.plate(c, index, at);
+        for s in [-1., 1.] {
+            for t in [-1., 1.] {
+                let corner = [5.5 * s, 0.82, 5. + 5.5 * t];
+                self.solid(c, corner, [0.41, 1.64, 0.41], INK);
+                self.block(
+                    c,
+                    [corner[0], 1.21, corner[2]],
+                    [0.48, 0.83, 0.48],
+                    if t < 0. { ORANGE } else { OFFWHITE },
+                );
+            }
+            for (x, z, w, d) in [(s * 5.5, 5., 0.07, 11.), (0., 5. + s * 5.5, 11., 0.07)] {
+                c.spawn((
+                    Transform::from_xyz(x, 0.68, z),
+                    Collider::cuboid(w / 2., 0.68, d / 2.),
+                ));
+                for (h, paint) in [(0.28, INK), (0.64, OFFWHITE), (1., INK), (1.35, ORANGE)] {
+                    self.block(c, [x, h, z], [w, 0.065, d], paint);
+                }
+            }
         }
     }
 }
-
-fn weapon(c: &mut Commands, kit: &Kit, camera: Entity) {
-    let id = c
-        .spawn((
-            Rifle,
-            Transform::default(),
-            Visibility::default(),
-            ChildOf(camera),
-        ))
-        .id();
-    let mut part = |at: [f32; 3], size: [f32; 3], paint, angle| {
-        let pose = Transform::from_translation(at.into())
-            .with_rotation(Quat::from_rotation_x(angle))
-            .with_scale(size.into());
-        c.spawn((
-            kit.part(&kit.cube, paint, pose),
-            ChildOf(id),
-            RenderLayers::layer(1),
-            NotShadowCaster,
-        ));
-    };
-    // Receiver, barrel, shroud and magazine.
-    part([0., 0., 0.], [0.135, 0.148, 0.5], INK, 0.);
-    part([0., 0.005, -0.285], [0.11, 0.105, 0.19], STEEL, 0.);
-    part([0., 0.022, -0.43], [0.065, 0.06, 0.18], INK, 0.);
-    part([0., 0.022, -0.5], [0.085, 0.08, 0.086], ORANGE, 0.);
-    part([0., -0.14, -0.03], [0.082, 0.23, 0.124], INK, 0.18);
-    for s in [-1., 1.] {
-        part(
-            [s * 0.065, 0.002, 0.025],
-            [0.022, 0.115, 0.35],
-            OFFWHITE,
-            0.,
-        );
-        part(
-            [s * 0.065, 0.004, -0.212],
-            [0.016, 0.097, 0.103],
-            ORANGE,
-            0.,
-        );
-        part([s * 0.042, 0.128, 0.032], [0.012, 0.094, 0.054], INK, 0.);
-        part([s * 0.042, 0.137, 0.06], [0.009, 0.019, 0.004], LIGHT, 0.);
-    }
-    for n in 0_u8..9 {
-        part(
-            [0., 0.075, -0.244 + f32::from(n) * 0.05],
-            [0.082, 0.012, 0.032],
-            STEEL,
-            0.,
-        );
-    }
-    part([0., 0.176, 0.032], [0.095, 0.014, 0.056], INK, 0.);
-    part([0., 0.088, 0.032], [0.104, 0.031, 0.059], INK, 0.);
-    part([0., 0.083, -0.282], [0.012, 0.057, 0.015], LIGHT, 0.);
-    part([0., 0.028, 0.234], [0.13, 0.085, 0.052], ORANGE, 0.);
-    part([0., 0.034, 0.263], [0.07, 0.014, 0.005], LIGHT, 0.);
-    part([-0.092, -0.135, -0.127], [0.115, 0.139, 0.345], BLUE, -0.55);
-    part(
-        [-0.063, -0.065, -0.235],
-        [0.079, 0.102, 0.135],
-        STEEL,
-        -0.14,
-    );
-    c.spawn((
-        Flash,
-        kit.part(
-            &kit.stone,
-            YELLOW,
-            Transform::from_xyz(0., 0.023, -0.59).with_scale(Vec3::new(0.08, 0.08, 0.18)),
-        ),
-        ChildOf(id),
-        RenderLayers::layer(1),
-        NotShadowCaster,
-        Visibility::Hidden,
-    ));
-}
-
 pub fn build(
     mut c: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
@@ -412,8 +297,7 @@ pub fn build(
         RenderLayers::from_layers(&[0, 1]),
     ));
     c.spawn((
-        WorldCamera,
-        Sight,
+        Sight::World,
         Camera3d::default(),
         Tonemapping::AcesFitted,
         Msaa::Off,
@@ -432,7 +316,7 @@ pub fn build(
     ));
     let overlay = c
         .spawn((
-            Sight,
+            Sight::Hands,
             Camera3d::default(),
             Tonemapping::AcesFitted,
             Msaa::Off,
@@ -449,37 +333,10 @@ pub fn build(
             RenderLayers::layer(1),
         ))
         .id();
-    weapon(&mut c, &kit, overlay);
+    fighter::spawn(&mut c, &kit, overlay);
+    c.init_resource::<Framing>();
     c.insert_resource(kit);
 }
-
-pub fn animate(
-    session: Res<Session>,
-    mut gun: Single<&mut Transform, With<Rifle>>,
-    mut flash: Single<&mut Visibility, With<Flash>>,
-) {
-    let session = session.into_inner();
-    let recoil = session.drill.recoil.powi(3);
-    let reload = (session.drill.reload * std::f32::consts::PI).sin();
-    let sway = session.stride;
-    gun.translation = Vec3::new(
-        0.225 + sway.sin() * 0.009,
-        -0.248 + 0.006 * (sway * 2.).cos() - reload * 0.13,
-        -0.535 + recoil * 0.065,
-    );
-    gun.rotation = Quat::from_euler(
-        EulerRot::YXZ,
-        0.145,
-        0.076 + recoil * 0.128,
-        -0.049 + reload * 0.95,
-    );
-    **flash = if recoil > 0.42 {
-        Visibility::Visible
-    } else {
-        Visibility::Hidden
-    };
-}
-
 pub fn particles(
     time: Res<Time>,
     kit: Res<Kit>,

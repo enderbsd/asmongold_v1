@@ -1,14 +1,14 @@
 use super::{Session, scene::color};
 use bevy::prelude::*;
-use drill::{MAGAZINE, PLATES};
+use drill::{Impact, ROUNDS};
 
 #[derive(Component, Clone, Copy)]
 pub enum Field {
     Progress,
     Time,
-    Ammo,
+    Status,
     Guide,
-    Reticle,
+    Feedback,
     Keys,
 }
 
@@ -16,28 +16,25 @@ impl Field {
     fn label(self, session: &Session) -> String {
         let drill = &session.drill;
         match self {
-            Self::Progress => format!("RANGE 04  /  {:02} of {PLATES:02}", drill.hits()),
-            Self::Time => format!("TIME  {:05.2}", drill.elapsed),
-            Self::Ammo if !session.active || drill.finished() => String::new(),
-            Self::Ammo if drill.reload > 0. => "RELOADING".into(),
-            Self::Ammo => format!("{:02} / {MAGAZINE}", drill.ammo),
-            Self::Guide if drill.finished() => format!(
-                "RANGE CLEAR   /   {:.2} s   /   {} SHOTS   /   BEST {:.2} s",
-                drill.elapsed,
-                drill.shots,
-                drill.best.unwrap_or_default()
-            ),
-            Self::Guide if !session.active && drill.elapsed > 0. => {
-                "PAUSED   /   Click to resume".into()
-            }
-            Self::Guide if !session.active => "CLICK TO START   /   Hit all eight targets".into(),
-            Self::Keys if drill.finished() => "Press Enter to try again".into(),
-            Self::Keys if !session.active => {
-                "WASD  Move    SHIFT  Sprint    SPACE  Jump    LMB  Fire    R  Reload    ESC  Pause"
-                    .into()
-            }
-            Self::Reticle if drill.hit > 0. => "×".into(),
-            Self::Reticle => "+".into(),
+            Self::Progress => format!("RING 04    /    ROUND {} OF {ROUNDS}", drill.round),
+            Self::Time => format!("{:05.2} s", drill.elapsed),
+            Self::Status if session.fighting() => format!("YOU  {}     /     RIVAL  {}", drill.health, drill.rival),
+            Self::Guide if drill.health == 0 => "KNOCKED OUT".into(),
+            Self::Guide if drill.finished() => format!("VICTORY    /    {:.2} s    /    BEST {:.2} s", drill.elapsed, drill.best.unwrap_or_default()),
+            Self::Guide if !session.active && drill.elapsed > 0. => "PAUSED    /    Click to resume".into(),
+            Self::Guide if !session.active => "CLICK TO SPAR    /    Win three rounds".into(),
+            Self::Guide if drill.rival == 0 => "ROUND WON".into(),
+            Self::Keys if drill.finished() => "Enter   Restart".into(),
+            Self::Keys if !session.active => "WASD Move  Shift Sprint  Space Jump  LMB Punch  RMB Guard  V View  Q Side  Esc Pause".into(),
+            Self::Feedback if !session.fighting() => String::new(),
+            Self::Feedback if drill.flash > 0. => match drill.last {
+                Impact::Blocked => "BLOCK".into(),
+                Impact::Hurt => "-1".into(),
+                Impact::Landed => "HIT".into(),
+                Impact::None => String::new(),
+            },
+            Self::Feedback if drill.guarded => "GUARD".into(),
+            Self::Feedback if drill.windup() > 0. => "BLOCK!".into(),
             _ => String::new(),
         }
     }
@@ -101,8 +98,8 @@ pub fn setup(mut commands: Commands) {
         Color::WHITE,
     );
     label(
-        Field::Ammo,
-        24.,
+        Field::Status,
+        20.,
         Node {
             position_type: abs,
             right: px(22),
@@ -127,7 +124,7 @@ pub fn setup(mut commands: Commands) {
     );
     label(
         Field::Keys,
-        14.,
+        13.,
         Node {
             width: px(736),
             ..center(px(22))
@@ -136,16 +133,18 @@ pub fn setup(mut commands: Commands) {
         color(0xc3_df_e6),
     );
     label(
-        Field::Reticle,
-        26.,
+        Field::Feedback,
+        21.,
         Node {
             position_type: abs,
-            width: percent(100),
-            top: percent(50),
-            margin: UiRect::top(px(-16.)),
+            width: px(112),
+            left: percent(50),
+            padding: UiRect::axes(px(6), px(5)),
+            top: percent(19),
+            margin: UiRect::left(px(-56)),
             ..default()
         },
-        Color::NONE,
+        panel,
         Color::WHITE,
     );
 }
@@ -164,12 +163,14 @@ pub fn update(
     }
     for (field, mut text, mut ink, mut visibility) in &mut labels {
         let value = field.label(session);
-        if matches!(field, Field::Reticle) {
-            ink.set_if_neq(TextColor(if session.drill.hit > 0. {
-                color(0xff_d0_42)
-            } else {
-                Color::WHITE
-            }));
+        if matches!(field, Field::Feedback) {
+            ink.set_if_neq(TextColor(
+                if session.drill.last == Impact::Hurt && session.drill.flash > 0. {
+                    color(0xff_42_20)
+                } else {
+                    Color::WHITE
+                },
+            ));
         }
         visibility.set_if_neq(if value.is_empty() {
             Visibility::Hidden
