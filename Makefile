@@ -13,7 +13,7 @@ $(wordlist 2,$(words $(MAKECMDGOALS)),$(MAKECMDGOALS)): ; @:
 else
 
 # A file a family of targets, named for it; help lists them in this order.
-FAMILIES := check client web release
+FAMILIES := check client release
 include Makefile.build $(FAMILIES:%=Makefile.%)
 
 # Each target and the variables it takes: what follows its `## `.
@@ -22,9 +22,9 @@ help:
 		line = sprintf("%-16s %s", name, $$0); sub(/ +$$/, "", line); print line }' \
 		$(FAMILIES:%=Makefile.%) Makefile
 
-clean: ## Bazel's output bases, the staged image, dist/
+clean: ## Bazel's output bases, dist/
 	@for base in $(OUTPUT_BASES); do [ ! -d "$$base" ] || bazel --output_base="$$base" clean --expunge; done
-	rm -rf dist $(WEB_STAGE) $(CARGO_PINNED)
+	rm -rf dist $(CARGO_PINNED)
 
 .PHONY: help clean
 

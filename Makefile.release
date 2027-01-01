@@ -1,15 +1,15 @@
-ZIP := dist/range.zip
-ITCH_TARGET := enderbsd/asmongold-v1:web
+ZIP := dist/swarm.zip
+ITCH_TARGET := enderbsd/asmongold-v1:windows
 VERSION = $$(git describe --tags --always --dirty)
 
-# Checks ZIP $(1) against the jam's and itch.io's rules (tools/jamzip).
+# Checks ZIP $(1) against the jam rules (tools/jamzip).
 jamzip-check = "$(RELEASE_BIN)/tools/jamzip/jamzip" check $(abspath $(1))
 
-release-zip: ## the release ZIP in dist/, checked against the jam's and itch.io's rules
+release-zip: ## the release ZIP in dist/, checked against the jam rules
 	$(pinned)
 	$(call bazel-release,//src/apps/client:release //tools/jamzip)
 	@mkdir -p $(dir $(ZIP))
-	@install -m 644 "$(RELEASE_BIN)/src/apps/client/range.zip" $(ZIP)
+	@install -m 644 "$(RELEASE_BIN)/src/apps/client/swarm.zip" $(ZIP)
 	@$(call jamzip-check,$(ZIP))
 
 release-inspect: ## ZIP=path: checks any ZIP, such as the one itch.io serves

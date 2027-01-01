@@ -1,4 +1,4 @@
-//! Short, mono glove swishes and padded impact effects. No external assets.
+//! Short, mono gauntlet swings and impact effects. No external assets.
 use bevy::{
     audio::{ChannelCount, SampleRate, Source},
     prelude::*,

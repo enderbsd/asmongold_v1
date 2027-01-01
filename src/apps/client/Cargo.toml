@@ -1,21 +1,22 @@
 [package]
-name = "range"
+name = "swarm"
 version = "0.1.0"
 edition.workspace = true
 rust-version.workspace = true
 publish = false
 
 [[bin]]
-name = "range"
+name = "swarm"
 path = "main.rs"
 
 [dependencies]
 bevy = { version = "=0.20.1", default-features = false, features = [
     "std", "bevy_audio", "async_executor", "bevy_asset", "bevy_log", "bevy_winit", "x11",
-    "bevy_pbr", "bevy_core_pipeline", "bevy_render", "bevy_ui_render", "default_font", "webgl2",
+    "bevy_pbr", "bevy_core_pipeline", "bevy_render", "bevy_ui_render", "default_font",
 ] }
 bevy_rapier3d = { version = "=0.37.0", default-features = false, features = ["dim3"] }
+bevy_math = "=0.20.1"
 
 [lib]
-name = "drill"
-path = "drill.rs"
+name = "horde"
+path = "horde.rs"

@@ -1,8 +1,8 @@
-client-build: ## build the native sparring ring
+client-build: ## build the native monster field
 	$(pinned)
-	$(call bazel-build,//src/apps/client:range)
+	$(call bazel-build,//src/apps/client:swarm)
 
-client-run: client-build ## launch the standalone sparring ring
-	@"$(BUILD_ALL_BIN)/src/apps/client/range"
+client-run: client-build ## launch the standalone monster field
+	@"$(BUILD_ALL_BIN)/src/apps/client/swarm"
 
 .PHONY: client-build client-run

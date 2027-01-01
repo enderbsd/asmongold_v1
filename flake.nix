@@ -1,5 +1,5 @@
 {
-  description = "asmongold_v1: standalone FPS, exploring the itch.io build pipeline";
+  description = "asmongold_v1: native Bevy monster field";
 
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
 

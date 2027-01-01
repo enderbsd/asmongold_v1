@@ -1,8 +1,6 @@
-//! The release ZIP: packs it reproducibly and holds it to both rule sets it ships under.
+//! Pack the native Windows release reproducibly and verify the jam limits.
 //!
 //! The jam: joinaigamejam.com/#/rules, "Prepare a build for review".
-//! itch.io HTML5, because the same ZIP is the itch.io page's browser game: itch.io/docs/creators/html5.
-//! If the game moves to a Windows download, the itch.io HTML5 limits go.
 //!
 //! `jamzip pack OUT NAME=PATH...` writes OUT with each PATH stored as NAME, then checks it.
 //! `jamzip check ZIP` checks a ZIP, such as the one itch.io serves.
@@ -17,10 +15,7 @@ use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, DateTime, ZipArchive, ZipWriter};
 
 const JAM: &str = "jam";
-const ITCH: &str = "itch.io HTML5";
 const MIB: u64 = 1 << 20;
-/// itch.io states its limits in MB; read as decimal, the stricter reading.
-const MB: u64 = 1_000_000;
 const ARCHIVE_SUFFIXES: [&str; 11] = [
     "zip", "rar", "7z", "tar", "gz", "tgz", "bz2", "xz", "zst", "cab", "jar",
 ];
@@ -78,20 +73,14 @@ enum Measure {
     Unpacked,
     LargestFile,
     Entries,
-    Files,
-    LongestPath,
 }
 
 /// Each limit: what it measures, the most it allows, whose rule it is.
-const LIMITS: [(&str, Measure, u64, &str); 8] = [
+const LIMITS: [(&str, Measure, u64, &str); 4] = [
     ("compressed", Measure::Compressed, 512 * MIB, JAM),
     ("unpacked", Measure::Unpacked, 2048 * MIB, JAM),
-    ("unpacked", Measure::Unpacked, 500 * MB, ITCH),
     ("largest file", Measure::LargestFile, 512 * MIB, JAM),
-    ("largest file", Measure::LargestFile, 200 * MB, ITCH),
     ("entries", Measure::Entries, 10_000, JAM),
-    ("files", Measure::Files, 1_000, ITCH),
-    ("longest path", Measure::LongestPath, 240, ITCH),
 ];
 
 /// What a ZIP holds, as the limits measure it, and the rules its entries break.
@@ -101,8 +90,6 @@ struct Contents {
     unpacked: u64,
     largest_file: u64,
     entries: u64,
-    files: u64,
-    longest_path: u64,
     errors: Vec<String>,
 }
 
@@ -114,12 +101,10 @@ impl Contents {
             entries: archive.len() as u64,
             ..Contents::default()
         };
-        let mut has_index = false;
+        let mut has_exe = false;
         for i in 0..archive.len() {
             let mut entry = archive.by_index(i)?;
             let name = entry.name()?.into_owned();
-            c.longest_path = c.longest_path.max(name.chars().count() as u64);
-            has_index |= name == "index.html";
             if entry.encrypted() {
                 c.errors.push(format!("{name}: encrypted ({JAM})"));
             }
@@ -146,12 +131,12 @@ impl Contents {
             if let Err(e) = io::copy(&mut entry, &mut io::sink()) {
                 c.errors.push(format!("{name}: {e}"));
             }
-            c.files += 1;
+            has_exe |= suffix.eq_ignore_ascii_case("exe") && entry.size() > 0;
             c.unpacked += entry.size();
             c.largest_file = c.largest_file.max(entry.size());
         }
-        if !has_index {
-            c.errors.push(format!("no index.html at the root ({ITCH})"));
+        if !has_exe {
+            c.errors.push(format!("missing Windows executable ({JAM})"));
         }
         Ok(c)
     }
@@ -162,8 +147,6 @@ impl Contents {
             Measure::Unpacked => self.unpacked,
             Measure::LargestFile => self.largest_file,
             Measure::Entries => self.entries,
-            Measure::Files => self.files,
-            Measure::LongestPath => self.longest_path,
         }
     }
 }
@@ -175,7 +158,7 @@ fn show(m: Measure, n: u64) -> String {
             let mib = n as f64 / MIB as f64;
             format!("{mib:.2} MiB")
         }
-        Measure::Entries | Measure::Files | Measure::LongestPath => n.to_string(),
+        Measure::Entries => n.to_string(),
     }
 }
 

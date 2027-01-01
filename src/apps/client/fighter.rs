@@ -1,20 +1,18 @@
-//! Articulated training robots. Both camera modes use the same punch and guard timing.
-use super::{BLUE, Framing, INK, Kit, LIGHT, OFFWHITE, ORANGE, STEEL, YELLOW};
-use crate::{Player, Rival, Session};
+//! The player model and first-person gauntlets share the same punch timing.
+use super::{BLUE, Framing, INK, Kit, LIGHT, OFFWHITE, STEEL, YELLOW};
+use crate::{Player, Session};
 use bevy::{camera::visibility::RenderLayers, light::NotShadowCaster, prelude::*};
-use drill::Impact;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Actor {
     Hero,
-    Opponent,
     Hands,
 }
 
 #[derive(Clone, Copy)]
 enum Part {
     Body,
-    Glove,
+    Fist,
     Upper,
     Lower,
     Leg,
@@ -93,10 +91,10 @@ fn armor(c: &mut Commands, kit: &Kit, root: Entity, suit: u32, trim: u32) {
     }
 }
 
-fn glove(c: &mut Commands, kit: &Kit, parent: Entity, actor: Actor, side: f32, suit: u32) {
-    let glove = joint(c, Some(parent), actor, Part::Glove, side);
+fn fist(c: &mut Commands, kit: &Kit, parent: Entity, actor: Actor, side: f32, suit: u32) {
+    let fist = joint(c, Some(parent), actor, Part::Fist, side);
     for (mesh, paint, at, size) in [
-        (&kit.stone, suit, [0., 0., 0.], [0.164, 0.165, 0.19]),
+        (&kit.cube, suit, [0., 0., 0.], [0.246, 0.22, 0.248]),
         (
             &kit.stone,
             INK,
@@ -123,7 +121,7 @@ fn glove(c: &mut Commands, kit: &Kit, parent: Entity, actor: Actor, side: f32, s
                 paint,
                 Transform::from_translation(at.into()).with_scale(size.into()),
             ),
-            ChildOf(glove),
+            ChildOf(fist),
         ));
         if actor == Actor::Hands {
             e.insert((RenderLayers::layer(1), NotShadowCaster));
@@ -138,7 +136,7 @@ fn glove(c: &mut Commands, kit: &Kit, parent: Entity, actor: Actor, side: f32, s
                     .with_scale(Vec3::new(0.18, 0.18, 0.43))
                     .with_rotation(Quat::from_rotation_x(0.65)),
             ),
-            ChildOf(glove),
+            ChildOf(fist),
             RenderLayers::layer(1),
             NotShadowCaster,
         ));
@@ -146,12 +144,8 @@ fn glove(c: &mut Commands, kit: &Kit, parent: Entity, actor: Actor, side: f32, s
 }
 
 pub fn spawn(c: &mut Commands, kit: &Kit, overlay: Entity) {
-    for actor in [Actor::Hero, Actor::Opponent, Actor::Hands] {
-        let (suit, trim) = if actor == Actor::Opponent {
-            (ORANGE, INK)
-        } else {
-            (BLUE, YELLOW)
-        };
+    for actor in [Actor::Hero, Actor::Hands] {
+        let (suit, trim) = (BLUE, YELLOW);
         let root = joint(
             c,
             (actor == Actor::Hands).then_some(overlay),
@@ -163,7 +157,7 @@ pub fn spawn(c: &mut Commands, kit: &Kit, overlay: Entity) {
             armor(c, kit, root, suit, trim);
         }
         for side in [-1., 1.] {
-            glove(c, kit, root, actor, side, suit);
+            fist(c, kit, root, actor, side, suit);
             if actor == Actor::Hands {
                 continue;
             }
@@ -215,50 +209,31 @@ fn limb(a: Vec3, b: Vec3) -> Transform {
 }
 
 fn pose(joint: &Joint, session: &Session) -> Transform {
-    let drill = &session.drill;
     let side = joint.side;
-    let opponent = joint.actor == Actor::Opponent;
-    let guard = if drill.guarded && !opponent { 1. } else { 0. };
-    let windup = if opponent && side > 0. {
-        drill.windup().min(0.55) * 1.8
+    let reach = if (side < 0.) == session.horde.left {
+        session.horde.extension()
     } else {
         0.
     };
-    let reach = if opponent {
-        if side > 0. { drill.counter() } else { 0. }
-    } else if (side < 0.) == drill.left {
-        drill.extension()
-    } else {
-        0.
-    };
-    let stride = if opponent {
-        session.rival_stride
-    } else {
-        session.stride
-    };
-    let sway = stride.sin() * side;
+    let sway = session.stride.sin() * side;
     if joint.actor == Actor::Hands {
         return Transform::from_xyz(
-            side * (0.355 - 0.125 * guard - 0.286 * reach),
-            -0.297 + 0.138 * guard + 0.205 * reach + 0.012 * sway,
+            side * (0.355 - 0.286 * reach),
+            -0.297 + 0.205 * reach + 0.012 * sway,
             -0.54 - 0.42 * reach,
         )
         .with_rotation(Quat::from_rotation_y(side * 0.19))
         .with_scale(Vec3::splat(0.78));
     }
     let shoulder = Vec3::new(side * 0.314, 0.38, -0.04);
-    let elbow = Vec3::new(
-        side * (0.365 - guard * 0.14 + windup * 0.08),
-        0.142 + reach * 0.29 + windup * 0.21,
-        -0.188 - 0.31 * reach + 0.27 * windup,
-    );
+    let elbow = Vec3::new(side * 0.365, 0.142 + reach * 0.29, -0.188 - 0.39 * reach);
     let fist = Vec3::new(
-        side * (0.33 - guard * 0.174 - reach * 0.24 + windup * 0.10),
-        0.429 + 0.218 * guard + 0.10 * reach + 0.235 * windup,
-        -0.439 - 0.525 * reach + 0.286 * windup,
+        side * (0.33 - reach * 0.24),
+        0.429 + 0.10 * reach,
+        -0.439 - 0.67 * reach,
     );
     match joint.part {
-        Part::Glove => Transform::from_translation(fist),
+        Part::Fist => Transform::from_translation(fist),
         Part::Upper => limb(shoulder, elbow),
         Part::Lower => limb(elbow, fist),
         Part::Leg => Transform::from_xyz(side * 0.159, -0.015, 0.).with_rotation(Quat::from_euler(
@@ -271,55 +246,31 @@ fn pose(joint: &Joint, session: &Session) -> Transform {
     }
 }
 
-type ModelOnly = (Without<Player>, Without<Rival>);
-
 pub fn animate(
     session: Res<Session>,
     framing: Res<Framing>,
     time: Res<Time<Fixed>>,
     player: Single<&Transform, With<Player>>,
-    rival: Single<&Transform, With<Rival>>,
-    mut joints: Query<(&Joint, &mut Transform, &mut Visibility), ModelOnly>,
+    mut joints: Query<(&Joint, &mut Transform, &mut Visibility), Without<Player>>,
 ) {
     let session = session.into_inner();
-    let t = time.into_inner().overstep_fraction();
-    let hero = session.previous.lerp(player.into_inner().translation, t);
-    let rival = session
-        .opponent_previous
-        .lerp(rival.into_inner().translation, t);
+    let hero = session.previous.lerp(
+        player.into_inner().translation,
+        time.into_inner().overstep_fraction(),
+    );
     let inside = framing.into_inner().inside;
-    let drill = &session.drill;
     for (joint, mut transform, mut visibility) in &mut joints {
         if !matches!(joint.part, Part::Body) {
             *transform = pose(joint, session);
             continue;
         }
-        let show = match joint.actor {
-            Actor::Hero => !inside,
-            Actor::Hands => inside,
-            Actor::Opponent => true,
-        };
-        *visibility = if show {
+        *visibility = if (joint.actor == Actor::Hands) == inside {
             Visibility::Inherited
         } else {
             Visibility::Hidden
         };
-        if joint.actor == Actor::Hands {
-            continue;
-        }
-        let enemy = joint.actor == Actor::Opponent;
-        let hit = if enemy { Impact::Landed } else { Impact::Hurt };
-        let tilt = if drill.last == hit { drill.flash } else { 0. };
-        *transform = if enemy {
-            Transform::from_translation(rival).looking_at(hero.with_y(rival.y), Vec3::Y)
-        } else {
-            Transform::from_translation(hero).with_rotation(session.facing())
-        };
-        transform.rotate_local_x(tilt);
-        if enemy && drill.rival == 0 {
-            let fall = ((1.25 - drill.rest) * 3.6).clamp(0., 1.);
-            transform.translation.y -= fall * 0.67;
-            transform.rotate_local_x(fall * std::f32::consts::FRAC_PI_2);
+        if joint.actor == Actor::Hero {
+            *transform = Transform::from_translation(hero).with_rotation(session.facing());
         }
     }
 }

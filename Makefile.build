@@ -3,7 +3,7 @@ BAZEL_CACHE := $(HOME)/.cache/asmongold-bazel
 BAZEL_CACHES := --disk_cache=$(BAZEL_CACHE)/disk --repository_cache=$(BAZEL_CACHE)/repos
 
 # An output base a kind of build, so none discards another's analysis: everything as developed (check, the client, the
-# checks); the release build (--config=release: the ZIP and the web preview image); and rustfmt's runner, which needs
+# checks); the release build (--config=release: the ZIP); and rustfmt's runner, which needs
 # relaxed lint levels.
 BUILD_ALL_OUTPUT_BASE := $(BAZEL_CACHE)/_build_all
 RELEASE_OUTPUT_BASE := $(BAZEL_CACHE)/_release

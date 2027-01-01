@@ -12,19 +12,14 @@ use bevy::{
     window::{CursorGrabMode, CursorOptions},
 };
 use bevy_rapier3d::prelude::*;
-use drill::{Drill, Exchange, Impact};
+use horde::{Horde, STEP};
 
-const START: Vec3 = Vec3::new(0., 0.92, 7.);
-const OPPONENT: Vec3 = Vec3::new(0., 0.92, 3.4);
+const START: Vec3 = Vec3::new(0., 0.92, 0.);
 const HZ: f32 = 120.;
-const DT: f32 = 1. / HZ;
 const EYES: f32 = 0.69;
 
 #[derive(Component)]
 struct Player;
-
-#[derive(Component)]
-struct Rival;
 
 #[derive(Component)]
 enum Sight {
@@ -36,21 +31,19 @@ enum Sight {
 struct Actions {
     jumping: bool,
     punch: bool,
-    guard: bool,
+    held: bool,
 }
 
 #[derive(Resource, Default)]
 struct Session {
-    drill: Drill,
+    horde: Horde,
     active: bool,
     yaw: f32,
     pitch: f32,
     actions: Actions,
     speed: Vec3,
     previous: Vec3,
-    opponent_previous: Vec3,
     stride: f32,
-    rival_stride: f32,
     first_person: bool,
     left_shoulder: bool,
 }
@@ -59,7 +52,6 @@ impl Session {
     fn fresh() -> Self {
         Self {
             previous: START,
-            opponent_previous: OPPONENT,
             ..default()
         }
     }
@@ -67,20 +59,14 @@ impl Session {
     fn facing(&self) -> Quat {
         Quat::from_rotation_y(self.yaw)
     }
-
-    fn fighting(&self) -> bool {
-        self.active && !self.drill.finished() && self.drill.rival > 0
-    }
 }
 
 fn main() {
     App::new()
         .add_plugins(DefaultPlugins.set(WindowPlugin {
             primary_window: Some(Window {
-                title: "Ring 04  /  Sparring".into(),
+                title: "Swarm  /  1,000 monsters".into(),
                 resolution: (1280, 720).into(),
-                canvas: Some("#range".into()),
-                fit_canvas_to_parent: true,
                 ..default()
             }),
             ..default()
@@ -89,7 +75,7 @@ fn main() {
         .add_plugins(RapierPhysicsPlugin::<NoUserData>::default().in_fixed_schedule())
         .insert_resource(Time::<Fixed>::from_hz(f64::from(HZ)))
         .insert_resource(TimestepMode::Fixed {
-            dt: 1. / HZ,
+            dt: STEP,
             substeps: 1,
         })
         .insert_resource(ClearColor(Color::srgb_u8(110, 192, 221)))
@@ -112,26 +98,30 @@ fn main() {
         )
         .add_systems(
             Update,
-            (aim, scene::fighter::animate, scene::particles, hud::update).chain(),
+            (
+                aim,
+                scene::fighter::animate,
+                scene::monsters,
+                scene::particles,
+                hud::update,
+            )
+                .chain(),
         )
         .run();
 }
 
 fn player(mut commands: Commands) {
-    let body = |position| {
-        (
-            Transform::from_translation(position),
-            RigidBody::KinematicPositionBased,
-            Collider::capsule_y(0.55, 0.35),
-            KinematicCharacterController {
-                offset: CharacterLength::Absolute(0.01),
-                snap_to_ground: Some(CharacterLength::Absolute(0.24)),
-                ..default()
-            },
-        )
-    };
-    commands.spawn((Player, body(START)));
-    commands.spawn((Rival, body(OPPONENT)));
+    commands.spawn((
+        Player,
+        Transform::from_translation(START),
+        RigidBody::KinematicPositionBased,
+        Collider::capsule_y(0.55, 0.35),
+        KinematicCharacterController {
+            offset: CharacterLength::Absolute(0.01),
+            snap_to_ground: Some(CharacterLength::Absolute(0.24)),
+            ..default()
+        },
+    ));
 }
 
 fn controls(
@@ -146,10 +136,7 @@ fn controls(
     let mouse = mouse.into_inner();
     let motion = motion.into_inner();
     let click = mouse.just_pressed(MouseButton::Left);
-    if !window.into_inner().focused
-        || keys.just_pressed(KeyCode::Escape)
-        || session.drill.finished()
-    {
+    if !window.into_inner().focused || keys.just_pressed(KeyCode::Escape) {
         session.active = false;
         session.actions = Actions::default();
         cursor.visible = true;
@@ -162,13 +149,13 @@ fn controls(
     if keys.just_pressed(KeyCode::KeyQ) {
         session.left_shoulder = !session.left_shoulder;
     }
-    if session.fighting() {
+    if session.active {
         session.yaw -= motion.delta.x * 0.0023;
         session.pitch = (session.pitch - motion.delta.y * 0.0023).clamp(-1.2, 1.2);
         session.actions.jumping |= keys.just_pressed(KeyCode::Space);
         session.actions.punch |= click;
-        session.actions.guard = mouse.pressed(MouseButton::Right);
-    } else if click && !session.active {
+        session.actions.held = mouse.pressed(MouseButton::Left);
+    } else if click {
         session.active = true;
         cursor.visible = false;
         cursor.grab_mode = CursorGrabMode::Locked;
@@ -189,7 +176,7 @@ fn walk(
 ) {
     let (pose, mut controller, contact) = body.into_inner();
     session.previous = pose.translation;
-    if !session.fighting() {
+    if !session.active {
         return;
     }
     let grounded = contact.is_some_and(|state| state.grounded);
@@ -200,16 +187,14 @@ fn walk(
         0.,
         axis(KeyCode::KeyS, KeyCode::KeyW),
     );
-    let max = if session.drill.guarded {
-        2.4
-    } else if keys.pressed(KeyCode::ShiftLeft) {
+    let max = if keys.pressed(KeyCode::ShiftLeft) {
         8.
     } else {
         5.2
     };
     let target = session.facing() * input.normalize_or_zero() * max;
     let jump = std::mem::take(&mut session.actions.jumping);
-    let vertical = drill::vertical_speed(session.speed.y, grounded, jump, 1. / HZ);
+    let vertical = horde::vertical_speed(session.speed.y, grounded, jump, STEP);
     session.speed.y = 0.;
     session.speed = session
         .speed
@@ -219,52 +204,6 @@ fn walk(
     }
     session.speed.y = vertical;
     controller.translation = Some(session.speed / HZ);
-}
-
-fn fight(
-    mut commands: Commands,
-    mut session: ResMut<Session>,
-    player: Single<&Transform, With<Player>>,
-    rival: Single<(&Transform, &mut KinematicCharacterController), With<Rival>>,
-    sounds: Res<audio::Sounds>,
-) {
-    let (other, mut controller) = rival.into_inner();
-    session.opponent_previous = other.translation;
-    if !session.active && !session.drill.finished() {
-        return;
-    }
-    let position = player.into_inner().translation;
-    let offset = other.translation - position;
-    let horizontal = offset.with_y(0.);
-    let direction = horizontal.normalize_or_zero();
-    let input = Exchange {
-        distance: horizontal.length(),
-        height: offset.y,
-        facing: direction.dot(session.facing() * Vec3::NEG_Z),
-        punch: std::mem::take(&mut session.actions.punch),
-        guard: session.actions.guard,
-    };
-    let sounds = sounds.into_inner();
-    if session.drill.advance(DT, input) {
-        commands.spawn((AudioPlayer(sounds.swing.clone()), PlaybackSettings::DESPAWN));
-    }
-    let drill = &session.drill;
-    if drill.just_hit() {
-        let point = if drill.last == Impact::Landed {
-            other.translation - direction * 0.25
-        } else {
-            position + direction * 0.43
-        };
-        commands.spawn(scene::Spark(point + Vec3::Y * 0.49));
-        commands.spawn((AudioPlayer(sounds.hit.clone()), PlaybackSettings::DESPAWN));
-    }
-    let speed = if drill.chasing() && input.distance > 1.08 {
-        1.55 + f32::from(drill.round) * 0.42
-    } else {
-        0.
-    };
-    session.rival_stride += speed * 3.6 * DT;
-    controller.translation = Some((-direction * speed - Vec3::Y) * DT);
 }
 
 fn aim(
@@ -283,7 +222,7 @@ fn aim(
     let eye = position + Vec3::Y * EYES;
     let look = session.facing() * Quat::from_rotation_x(session.pitch);
     let side = if session.left_shoulder { -1. } else { 1. };
-    let arm = look * Vec3::new(side * 1.31, 0.57, 1.09);
+    let arm = look * Vec3::new(side * 1.25, 1.05, 1.65);
     let mut fraction = 1.;
     if !session.first_person
         && let Ok(world) = physics.single()
@@ -302,10 +241,39 @@ fn aim(
     for (mut view, world) in &mut cameras {
         *view = Transform::from_translation(eye).with_rotation(look);
         if matches!(world, Sight::World) && !framing.inside {
-            // Converge on the opponent at arm's length, regardless of shoulder.
+            // Converge on the punch at arm's length, regardless of shoulder.
             view.translation += arm * fraction;
-            view.look_at(eye + look * Vec3::new(0., -0.24, -1.71), Vec3::Y);
+            view.look_at(eye + look * Vec3::new(0., -0.32, -2.1), Vec3::Y);
         }
+    }
+}
+
+fn fight(
+    mut commands: Commands,
+    mut session: ResMut<Session>,
+    player: Single<&Transform, With<Player>>,
+    sounds: Res<audio::Sounds>,
+) {
+    if !session.active {
+        return;
+    }
+    let position = player.into_inner().translation;
+    let forward = session.facing() * Vec3::NEG_Z;
+    let punch = std::mem::take(&mut session.actions.punch) || session.actions.held;
+    let strike = session
+        .horde
+        .step(position.xz(), forward.xz(), position.y - START.y, punch);
+    let sounds = sounds.into_inner();
+    if strike.started {
+        commands.spawn((AudioPlayer(sounds.swing.clone()), PlaybackSettings::DESPAWN));
+    }
+    if strike.hits > 0 {
+        commands.spawn(scene::Spark(Vec3::new(
+            strike.impact.x,
+            1.,
+            strike.impact.y,
+        )));
+        commands.spawn((AudioPlayer(sounds.hit.clone()), PlaybackSettings::DESPAWN));
     }
 }
 
@@ -313,30 +281,15 @@ fn restart(
     keys: Res<ButtonInput<KeyCode>>,
     mut session: ResMut<Session>,
     mut body: Single<&mut Transform, With<Player>>,
-    mut rival: Single<&mut Transform, (With<Rival>, Without<Player>)>,
 ) {
-    let reset = keys.into_inner().just_pressed(KeyCode::Enter);
-    if !(reset
-        || session.active
-            && session.drill.rival == 0
-            && !session.drill.finished()
-            && session.drill.rest <= 0.)
-    {
+    if !keys.into_inner().just_pressed(KeyCode::Enter) {
         return;
     }
-    let mut drill = std::mem::take(&mut session.drill);
-    if reset {
-        drill.restart();
-    } else {
-        drill.next_round();
-    }
     *session = Session {
-        drill,
         active: session.active,
         first_person: session.first_person,
         left_shoulder: session.left_shoulder,
         ..Session::fresh()
     };
     body.translation = START;
-    rival.translation = OPPONENT;
 }
