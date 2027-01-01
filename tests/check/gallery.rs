@@ -204,7 +204,8 @@ fn main() {
         .init_resource::<GalleryState>()
         .insert_resource(DefaultOpaqueRendererMethod::deferred())
         .insert_resource(GlobalAmbientLight {
-            brightness: 0.0,
+            color: Color::linear_rgb(0.76, 0.80, 0.88),
+            brightness: 1_100.0,
             ..default()
         })
         .add_plugins((CityRenderPlugin, CloudPlugin))
@@ -395,7 +396,7 @@ fn spawn_street_comparison(
         [0.0, 1.0, 0.0],
         [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]],
         [9.0, 0.0],
-        [0.050, 0.050, 0.049, 1.0],
+        [0.088, 0.086, 0.082, 1.0],
     );
     commands.spawn((
         Mesh3d(meshes.add(cur_asphalt)),
@@ -569,9 +570,10 @@ fn setup_gallery(
         Transform::from_translation(SUN).looking_at(Vec3::ZERO, Vec3::Y),
     ));
 
-    commands.spawn(Atmosphere::earth(
-        media.add(ScatteringMedium::earth(256, 256)),
-    ));
+    commands.spawn(Atmosphere {
+        ground_albedo: Vec3::new(0.28, 0.27, 0.25),
+        ..Atmosphere::earth(media.add(ScatteringMedium::earth(256, 256)))
+    });
 
     let p = &PRESETS[0];
     let (yaw, pitch) = camera_angles(p.eye, p.target);
@@ -582,11 +584,14 @@ fn setup_gallery(
         Exposure {
             ev100: daylight_ev(SUN.normalize().y),
         },
-        Tonemapping::AcesFitted,
+        Tonemapping::KhronosPbrNeutral,
         Msaa::Off,
         TemporalAntiAliasing::default(),
         AtmosphereSettings::default(),
-        AtmosphereEnvironmentMapLight::default(),
+        AtmosphereEnvironmentMapLight {
+            intensity: 1.35,
+            ..default()
+        },
         ScreenSpaceAmbientOcclusion {
             quality_level: ScreenSpaceAmbientOcclusionQualityLevel::Medium,
             ..default()
@@ -633,8 +638,8 @@ fn setup_hud(mut commands: Commands) {
 fn update_hud(state: Res<GalleryState>, mut text: Single<&mut Text, With<HudText>>) {
     let state = state.into_inner();
     let tonemap_label = match state.tonemap {
-        0 => "AcesFitted",
-        1 => "KhronosPbrNeutral",
+        0 => "KhronosPbrNeutral",
+        1 => "AcesFitted",
         _ => "SomewhatBoring",
     };
     let sun = &SUN_PRESETS[state.sun];
@@ -699,8 +704,8 @@ fn gallery_controls(
     if keys.just_pressed(KeyCode::KeyT) {
         state.tonemap = (state.tonemap + 1) % 3;
         *tonemap = match state.tonemap {
-            0 => Tonemapping::AcesFitted,
-            1 => Tonemapping::KhronosPbrNeutral,
+            0 => Tonemapping::KhronosPbrNeutral,
+            1 => Tonemapping::AcesFitted,
             _ => Tonemapping::SomewhatBoringDisplayTransform,
         };
     }

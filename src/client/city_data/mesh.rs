@@ -12,14 +12,14 @@ const FLOOR_HEIGHT_M: f32 = 3.6;
 
 /// Eight architectural NYC facade base colors indexed by `Building::style`.
 const PALETTE: [[f32; 3]; 8] = [
-    [0.58, 0.37, 0.29], // 0: Pre-war brownstone
-    [0.67, 0.44, 0.33], // 1: Warm terracotta brick
-    [0.79, 0.75, 0.66], // 2: Classic limestone
-    [0.85, 0.81, 0.71], // 3: Art Deco cream
-    [0.63, 0.61, 0.58], // 4: Mid-century granite
-    [0.52, 0.56, 0.61], // 5: Modern slate concrete
-    [0.45, 0.61, 0.74], // 6: Blue-glass tower
-    [0.66, 0.77, 0.85], // 7: Silver-ice supertall
+    [0.56, 0.34, 0.24], // 0: Pre-war Manhattan brownstone
+    [0.68, 0.38, 0.25], // 1: Warm terracotta / Chelsea brick
+    [0.76, 0.70, 0.59], // 2: Classic Indiana limestone
+    [0.84, 0.77, 0.65], // 3: Art Deco travertine / buff stone
+    [0.58, 0.55, 0.52], // 4: Mid-century warm granite
+    [0.44, 0.48, 0.53], // 5: Modern architectural slate concrete
+    [0.42, 0.59, 0.70], // 6: Blue-teal glass curtain tower
+    [0.68, 0.75, 0.82], // 7: Silver-steel supertall
 ];
 
 #[derive(Clone, Debug, Default)]
@@ -270,12 +270,16 @@ fn point_in_tri_up(p: Vec2, a: Vec2, b: Vec2, c: Vec2) -> bool {
 
 fn style_color(style: u8, seed: usize) -> [f32; 3] {
     let base = PALETTE[usize::from(style) % PALETTE.len()];
-    let hash = u8::try_from((seed.wrapping_mul(2_654_435_761) >> 24) & 0xff).unwrap_or(0);
-    let tint = 0.90 + 0.20 * (f32::from(hash) / 255.0);
+    let mix = seed.wrapping_mul(2_654_435_761);
+    let h0 = u8::try_from((mix >> 24) & 0xff).unwrap_or(0);
+    let h1 = u8::try_from((mix >> 16) & 0xff).unwrap_or(0);
+    let light = 0.88 + 0.24 * (f32::from(h0) / 255.0);
+    // Subtle per-building warm/cool temperature shift so neighboring blocks never look copy-pasted.
+    let warmth = (f32::from(h1) / 255.0 - 0.5) * 0.14;
     [
-        (base[0] * tint).clamp(0., 1.),
-        (base[1] * tint).clamp(0., 1.),
-        (base[2] * tint).clamp(0., 1.),
+        (base[0] * (light + warmth)).clamp(0., 1.),
+        (base[1] * (light + warmth * 0.25)).clamp(0., 1.),
+        (base[2] * (light - warmth)).clamp(0., 1.),
     ]
 }
 
@@ -368,9 +372,9 @@ fn append_building(building: &Building, seed: usize, out: &mut ChunkMeshes) {
     let rgb = style_color(building.style, seed);
     let wall_top = [rgb[0], rgb[1], rgb[2], 1.0];
     let roof_col = [
-        (rgb[0] * 0.56 + 0.16).clamp(0., 1.),
-        (rgb[1] * 0.56 + 0.16).clamp(0., 1.),
-        (rgb[2] * 0.56 + 0.17).clamp(0., 1.),
+        (rgb[0] * 0.24 + 0.12).clamp(0., 1.),
+        (rgb[1] * 0.24 + 0.12).clamp(0., 1.),
+        (rgb[2] * 0.24 + 0.13).clamp(0., 1.),
         1.0,
     ];
     let base_paint = TierPaint {

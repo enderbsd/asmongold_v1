@@ -234,34 +234,40 @@ export Finish citySurface(float2 uv, float2 info, float3 tint, float3 world,
             float2 microSlope = float2(agg0 - aggX, agg0 - aggY) * (1.25 * detail);
             float2 macroSlope = float2(field(pos * 0.45 + 3.1) - 0.5, field(pos * 0.45 + 9.4) - 0.5) * (0.032 * midDetail);
 
-            // Thin jagged tar-sealed fissures broken up by a secondary mask (avoids closed rings).
-            float warp = field(pos * 0.31) * 1.8;
-            float crackWave = abs(field(float2(mgrid.x * 0.22 + warp * 0.45, mgrid.y * 0.55 - warp * 0.30)) - 0.5);
-            float crackBreak = smoothstep(0.32, 0.62, field(pos * 0.19 + 5.7));
-            float crack = (1.0 - smoothstep(0.004, 0.014 + pixel * 0.06, crackWave)) * crackBreak * midDetail;
+            // Subtle irregular tar-sealed fissures broken by orthogonal modulation (no glossy sky rings).
+            float warp = field(pos * 0.31) * 1.6;
+            float crackWave = abs(field(float2(mgrid.x * 0.28 + warp * 0.40, mgrid.y * 0.62 - warp * 0.28)) - 0.5);
+            float crackBreak = smoothstep(0.46, 0.72, field(pos * 0.23 + 5.7));
+            float crack = (1.0 - smoothstep(0.003, 0.010 + pixel * 0.05, crackWave)) * crackBreak * midDetail;
 
-            // Subtle tire-track wear & occasional slightly smoother oil/damp patches.
-            float damp = smoothstep(0.24, 0.48, stain + patch * 0.30);
+            // Subtle tire-track wear & dusty stone aggregate variation.
+            float damp = smoothstep(0.28, 0.52, stain + patch * 0.28);
             float sparkle = smoothstep(0.80, 0.96, field(pos * 64.0)) * detail;
 
-            s.albedo *= (0.88 + stain * 0.18 + patch * 0.14 + (agg0 - 0.5) * 0.26 - 0.12 * track);
-            s.albedo = lerp(s.albedo, s.albedo * 0.46, crack * 0.80);
-            s.albedo += float3(0.009, 0.009, 0.0085) * sparkle;
+            s.albedo *= (0.90 + stain * 0.16 + patch * 0.14 + (agg0 - 0.5) * 0.24 - 0.10 * track);
+            s.albedo = lerp(s.albedo, s.albedo * 0.56, crack * 0.72);
+            s.albedo += float3(0.010, 0.0098, 0.0092) * sparkle;
 
-            float baseRough = clamp(0.88 + patch * 0.10 - 0.18 * track - 0.14 * sparkle, 0.56, 0.95);
-            baseRough = lerp(baseRough, 0.42, damp * 0.50);
-            s.roughness = lerp(baseRough, 0.28, crack);
-            s.specular = lerp(0.42, 0.54, max(damp * 0.45, crack));
-            float2 totalSlope = (microSlope + macroSlope) * (1.0 - damp * 0.40) * (1.0 - crack * 0.7);
+            float baseRough = clamp(0.89 + patch * 0.09 - 0.14 * track - 0.12 * sparkle, 0.62, 0.96);
+            baseRough = lerp(baseRough, 0.52, damp * 0.40);
+            s.roughness = lerp(baseRough, 0.54, crack);
+            s.specular = lerp(0.42, 0.46, max(damp * 0.35, crack * 0.5));
+            float2 totalSlope = (microSlope + macroSlope) * (1.0 - damp * 0.30) * (1.0 - crack * 0.6);
             s.direction = normalize(normal + uAxis * totalSlope.x + vAxis * totalSlope.y);
         }
         else
         {
-            // Park lawn with broad mowing stripes and smaller grass blades.
+            // Park lawn with natural chlorophyll depth, mowing stripes, clover/straw patches, and blade micro-normals.
             float mow = sin(dot(pos, float2(1.36, 0.72))) * (1.0 - smoothstep(0.6, 3.0, pixel));
             float blades = field(pos * float2(19.0, 7.0)) - 0.5;
-            s.albedo = lerp(tint, float3(0.21, 0.18, 0.064), saturate(stain + patch * 0.45));
-            s.albedo *= 0.91 + 0.075 * mow + 0.36 * patch + 0.58 * grain + 0.44 * blades * detail;
+            s.albedo = lerp(tint, float3(0.135, 0.118, 0.042), saturate(stain * 0.85 + patch * 0.38));
+            s.albedo *= 0.92 + 0.065 * mow + 0.28 * patch + 0.42 * grain + 0.38 * blades * detail;
+            s.roughness = 0.88 + patch * 0.08;
+            float2 grassBump = float2(
+                field(pos * 17.0 + 1.3) - 0.5,
+                field(pos * 17.0 + 6.9) - 0.5
+            ) * (0.14 * detail);
+            s.direction = normalize(normal + uAxis * grassBump.x + vAxis * grassBump.y);
         }
         return s;
     }
@@ -308,7 +314,8 @@ export Finish citySurface(float2 uv, float2 info, float3 tint, float3 world,
     float3 tangent = normalize(cross(up, normal));
 
     // Architectural cladding base: brick, limestone ashlar, granite/concrete panels, or brushed metal curtain spandrels.
-    float3 masonry = tint * (brick ? 0.36 : 0.56);
+    float2 bVar = random_pair(stream, 7u, style);
+    float3 masonry = tint * (brick ? 0.43 : 0.58);
     float2 masonrySlope = float2(0.0);
     float spandrelMetal = 0.0;
     float spandrelRough = 0.80;
@@ -367,9 +374,11 @@ export Finish citySurface(float2 uv, float2 info, float3 tint, float3 world,
     }
     else
     {
-        // Modern curtain-wall spandrel bands: brushed anodized aluminum / stainless architectural cladding.
+        // Modern curtain-wall spandrel bands: brushed anodized aluminum, steel-blue, or bronze-anodized cladding.
         float brush = (field(float2(uv.x * 4.0, uv.y * 46.0)) - 0.5) * crisp;
-        float3 alloy = (style == 7u) ? float3(0.70, 0.74, 0.78) : float3(0.52, 0.58, 0.64);
+        float3 coolAlloy = (style == 7u) ? float3(0.68, 0.73, 0.78) : float3(0.46, 0.56, 0.65);
+        float3 warmAlloy = (style == 7u) ? float3(0.62, 0.60, 0.56) : float3(0.38, 0.35, 0.32);
+        float3 alloy = lerp(coolAlloy, warmAlloy, bVar.x * 0.45) * (0.88 + 0.24 * tint);
         if (ribbon && !storefront)
         {
             // Dark continuous floor bands with a fine projecting metal lip.
@@ -389,9 +398,9 @@ export Finish citySurface(float2 uv, float2 info, float3 tint, float3 world,
         masonry = lerp(masonry, masonry * 0.44 + float3(0.022, 0.023, 0.026), 0.72);
         spandrelRough = 0.36;
     }
-    float canyonAO = 0.78 + 0.22 * smoothstep(0.0, 26.0, world.y);
+    float canyonAO = 0.80 + 0.20 * smoothstep(0.0, 26.0, world.y);
     float streak = field(float2(dot(world.xz, tangent.xz) * 0.45, world.y * 0.045)) - 0.5;
-    float ledge = band(abs(q.y + opening.y + 0.034), 0.016, aa.y);
+    float ledge = storefront ? 0.0 : band(abs(q.y + opening.y + 0.034), 0.016, aa.y);
     if (!curtain)
     {
         masonry *= canyonAO * (0.93 + 0.14 * field(world.xz * 0.07 + world.y * 0.014) + 0.08 * streak + 0.22 * ledge);
@@ -403,17 +412,17 @@ export Finish citySurface(float2 uv, float2 info, float3 tint, float3 world,
 
     // Physically calibrated linear metallic F0 for mullions and window frames (no more dark chalk plastic).
     float3 frameMetalColor = curtain
-        ? ((style == 7u) ? float3(0.72, 0.75, 0.79) : float3(0.60, 0.65, 0.70))
+        ? ((style == 7u) ? float3(0.70, 0.74, 0.78) : float3(0.56, 0.62, 0.68))
         : (limestone ? float3(0.42, 0.31, 0.19) : float3(0.26, 0.28, 0.31));
-    if (surveyed && storefront && limestone) frameMetalColor = float3(0.70, 0.47, 0.20);
+    if (surveyed && storefront && limestone) frameMetalColor = float3(0.62, 0.42, 0.18);
     float frameMetalness = curtain ? 0.96 : (limestone ? 0.92 : 0.88);
     float frameRoughness = (curtain ? 0.21 : 0.28) + 0.07 * variation.x;
     float3 wall = lerp(masonry, frameMetalColor, trim);
 
-    // Architectural bevel normals: recessed jambs, sunlit stone sills, shadowed lintels, mullions.
+    // Architectural bevel normals: recessed jambs, sunlit stone sills (upper floors only), shadowed lintels, mullions.
     float jambMask = band(abs(d.x - opening.x), 0.026, aa.x) * band(d.y, opening.y + 0.025, aa.y);
     float lintelMask = band(abs(q.y - opening.y), 0.024, aa.y) * band(d.x, opening.x + 0.025, aa.x);
-    float sillMask = band(abs(q.y + opening.y + 0.020), 0.028, aa.y) * band(d.x, opening.x + 0.032, aa.x);
+    float sillMask = storefront ? 0.0 : (band(abs(q.y + opening.y + 0.020), 0.028, aa.y) * band(d.x, opening.x + 0.032, aa.x));
     float2 wallSlope = masonrySlope * (1.0 - pane)
         + float2(-sign(q.x) * 0.44 * jambMask, 0.56 * sillMask - 0.48 * lintelMask) * crisp
         + float2(sign(q.x) * 0.24 * vMullion, sign(q.y - 0.16) * 0.24 * hTransom) * pane * crisp;
@@ -430,9 +439,13 @@ export Finish citySurface(float2 uv, float2 info, float3 tint, float3 world,
     float3 roomGlow;
     interior_room(q, opening, variation, view, tangent, normal, storefront, curtain, roomAlbedo, roomGlow);
 
-    // Attenuate room albedo inside the glass (indoor rooms sit in architectural shadow, not direct noon sun)
-    // so glass panes preserve deep dark interior contrast beneath crisp sky/SSR specular reflections.
-    float3 glassTint = curtain ? float3(0.014, 0.038, 0.062) : float3(0.012, 0.020, 0.030);
+    // Per-tower NYC glass palette (emerald/teal Low-E, steel-sapphire, subtle bronze-tint, clear silver-blue)
+    // with shaded interior rooms behind crisp sky/SSR glass reflections.
+    float3 emeraldGlass = float3(0.010, 0.042, 0.044);
+    float3 sapphireGlass = float3(0.012, 0.032, 0.068);
+    float3 bronzeGlass = float3(0.034, 0.026, 0.018);
+    float3 curtainTint = lerp(lerp(emeraldGlass, sapphireGlass, bVar.x), bronzeGlass, smoothstep(0.68, 0.96, bVar.y) * 0.65);
+    float3 glassTint = curtain ? curtainTint : float3(0.014, 0.022, 0.030);
     float ndotv = saturate(dot(s.direction, view));
     float fresnel = pow(1.0 - ndotv, 4.0);
     float3 shadowedRoom = roomAlbedo * (storefront ? 0.36 : 0.26);

@@ -88,13 +88,13 @@ fn setup_city(
         (
             &city.map.land_rings,
             0.01,
-            [0.050, 0.050, 0.049, 1.0],
+            [0.088, 0.086, 0.082, 1.0],
             Surface::Asphalt,
         ),
         (
             &city.map.park_rings,
             0.03,
-            [0.085, 0.155, 0.042, 1.0],
+            [0.048, 0.098, 0.026, 1.0],
             Surface::Grass,
         ),
     ] {
@@ -108,6 +108,7 @@ fn setup_city(
     }
 
     let distant = materials.add(StandardMaterial {
+        base_color: Color::linear_rgb(0.62, 0.64, 0.68),
         perceptual_roughness: 0.34,
         metallic: 0.14,
         reflectance: 0.62,

@@ -29,7 +29,8 @@ impl Plugin for LandPlugin {
         app.init_resource::<Assets<ScatteringMedium>>()
             .insert_resource(DefaultOpaqueRendererMethod::deferred())
             .insert_resource(GlobalAmbientLight {
-                brightness: 0.,
+                color: Color::linear_rgb(0.76, 0.80, 0.88),
+                brightness: 1_100.0,
                 ..default()
             })
             .add_systems(Startup, build_land)
@@ -87,9 +88,10 @@ fn build_land(
         SunDisk::EARTH,
         Transform::from_translation(SUN).looking_at(Vec3::ZERO, Vec3::Y),
     ));
-    commands.spawn(Atmosphere::earth(
-        media.add(ScatteringMedium::earth(256, 256)),
-    ));
+    commands.spawn(Atmosphere {
+        ground_albedo: Vec3::new(0.28, 0.27, 0.25),
+        ..Atmosphere::earth(media.add(ScatteringMedium::earth(256, 256)))
+    });
     commands.spawn((
         WorldCamera,
         Camera3d::default(),
@@ -97,7 +99,7 @@ fn build_land(
         Exposure {
             ev100: daylight_ev(SUN.normalize().y),
         },
-        Tonemapping::AcesFitted,
+        Tonemapping::KhronosPbrNeutral,
         Msaa::Off,
         TemporalAntiAliasing::default(),
         ScreenSpaceAmbientOcclusion {
@@ -139,7 +141,7 @@ fn follow_camera(
     ground.into_inner().translation = camera.into_inner().translation.with_y(-0.05);
 }
 
-pub const SUN: Vec3 = Vec3::new(-0.8, 0.82, 0.55);
+pub const SUN: Vec3 = Vec3::new(-0.82, 0.47, 0.48);
 
 // Hexsaga 4680e334, render/lighting/exposure.rs. Meter an 18% grey surface
 // illuminated by direct sunlight through the atmosphere and diffuse skylight.
@@ -152,7 +154,7 @@ pub fn daylight_ev(sun_sine: f32) -> f32 {
     let direct = lux::RAW_SUNLIGHT * transmitted.dot(Vec3::new(0.2126, 0.7152, 0.0722)) * sine;
     let sky = 18_000. * sine.powf(0.6);
     let luminance = 0.18 * (direct + sky) / std::f32::consts::PI;
-    (luminance * 100. / 12.5).log2() - 1.0
+    (luminance * 100. / 12.5).log2() - 0.55
 }
 
 // Bevy extracts the environment probe even for an inactive camera, but its
@@ -166,7 +168,10 @@ fn sync_atmosphere(
         if camera.is_active {
             commands.entity(entity).insert((
                 AtmosphereSettings::default(),
-                AtmosphereEnvironmentMapLight::default(),
+                AtmosphereEnvironmentMapLight {
+                    intensity: 1.35,
+                    ..default()
+                },
             ));
         } else {
             commands
